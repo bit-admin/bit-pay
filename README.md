@@ -1,8 +1,10 @@
-# 🍜 BIT 付款码 · Apple 快捷指令
+# 🍜 BIT 付款码 · Apple 快捷指令 · Cloudflare Worker
 
 > 不用打开钉钉，一键显示北京理工大学一卡通付款码（附带余额显示）。
 
 ### 👉 [点击获取快捷指令](https://www.icloud.com/shortcuts/103bf347daec4fa09719ea703a499b31)
+
+### 👉 [点击使用网页版](https://pay.yanhekt.org)
 
 > [!CAUTION]
 > ⚠️ 本项目为个人制作的非官方工具，与北京理工大学、钉钉均无关联。详见文末[免责声明](#️-免责声明)。
@@ -20,6 +22,7 @@
 - [安全须知（务必阅读）](#-安全须知务必阅读)
 - [工作原理](#-工作原理)
 - [手动搭建（进阶）](#-手动搭建进阶)
+- [Cloudflare Worker 网页版](#-网页版)
 - [安卓用户](#-安卓用户)
 - [免责声明](#️-免责声明)
 - [许可证](#-许可证)
@@ -370,6 +373,94 @@ Set Brightness                   → OldBrightness
 | `border-radius: 12px` | 白框圆角 | 纯装饰，可删除 |
 
 </details>
+
+## 🌐 网页版
+
+除了 Apple 快捷指令，本项目还提供基于 Cloudflare Worker 的浏览器网页版：[点击使用网页版](https://pay.yanhekt.org)。无需安装 App 或导入快捷指令，打开网页、粘贴钉钉一卡通链接即可显示付款码和余额。网页版与快捷指令是两种独立的使用方式。
+
+### 使用网页版
+
+1. 在钉钉中打开 **“一卡通”**，点击右上角 **三个点（···）**，选择 **“复制链接”**。复制的是完整链接，不是单独的 `openid`。
+2. 用浏览器打开 [点击使用网页版](https://pay.yanhekt.org)，将链接粘贴到 **“一卡通链接”** 输入框。可以点输入框旁的粘贴按钮；如果浏览器不允许读取剪贴板，请长按输入框并手动粘贴。
+3. 如果页面显示 **“访问密钥”** 输入框，输入该 Worker 部署者提供的密钥。公共部署是否启用密钥由部署者决定；忘记或没有密钥时，请联系部署者。
+4. 点击 **“显示付款码”**。页面会展示二维码、当前余额和更新时间；付款码约每 **55 秒**自动刷新，也可以点页面上的刷新按钮立即获取新码。付款时请使用页面当前显示的实时二维码，不要使用截图。
+5. 点击返回按钮可回到输入页面。离开页面后，自动刷新会停止。
+
+页面还提供可选的 **“记住链接”** 开关。开启后，链接以及（如适用）访问密钥会保存在当前浏览器的本地存储中，下次访问可直接使用；关闭开关会清除本设备浏览器中保存的链接和密钥。此设置不会让其他设备同步获得这些信息，但使用共享设备时不要开启。
+
+### Worker 如何获取付款码
+
+提交后，浏览器把完整链接发送给 Worker。Worker 会检查链接格式、域名和 `openid`，然后代表浏览器请求学校一卡通服务器：先访问首页取得会话 Cookie，再带着 Cookie 和钉钉的 `User-Agent` 请求付款页面。最后从学校返回的页面中解析二维码图片、付款码内容和余额，并返回给浏览器。Worker 对学校服务器请求设置了超时，并处理会话 Cookie 与重定向；它不会代替用户付款，也不会触发扣款，实际扣款只会在商户扫码后由学校系统处理。
+
+### 隐私与安全
+
+- 一卡通链接中的 `openid` 相当于凭证：拿到链接的人可能查看你的付款码并使用余额。不要把链接或 `openid` 发给他人、贴到 Issue、群聊或截图中。
+- 在线使用时，完整链接会发送到 `pay.yanhekt.org` 对应的 Worker，再由它请求学校服务器。请只使用你信任的部署；如果不希望把凭证交给第三方托管的 Worker，可以按下方说明自行部署，或继续使用 Apple 快捷指令。
+- 本仓库中的 Worker 代码不会主动保存或记录链接、`openid`，也不会把姓名或卡号返回给浏览器。浏览器的 **“记住链接”** 是单独的本地功能，只有主动开启才会将链接（及可选密钥）保存在当前设备。
+- Worker 默认不要求访问密钥。自行部署并向他人开放时，建议设置 `ACCESS_KEY`，避免未经授权的人调用会请求学校服务器的接口。访问密钥应使用 Cloudflare Secret 保存，不要写进源码或公开分享。
+- 请求接口时优先使用 POST，避免把包含 `openid` 的完整链接放进地址栏、浏览器历史记录或代理访问日志。GET 方式仅适合你了解其隐私影响时使用。
+
+### 自行部署 Worker
+
+`worker.js` 是单文件 Cloudflare Worker，可直接粘贴部署。你需要一个 Cloudflare 账号；部署自己的版本时，建议按以下步骤操作：
+
+1. 在 Cloudflare 控制台进入 **Workers & Pages → Create → Hello World**，创建并部署一个 Worker。
+2. 打开 Worker 的代码编辑器，删除默认代码，将本仓库 [`worker.js`](worker.js) 的完整内容粘贴进去，再点 **Deploy**。
+3. **建议设置访问密钥**：进入 **Settings → Variables and Secrets → Add**，类型选择 **Secret**，名称填写 `ACCESS_KEY`，值设置为足够长且不重复使用的密码，然后重新部署。启用后，网页会显示访问密钥输入框；API 请求需通过 `X-Access-Key` 请求头提供密钥。不要把密钥放在公开 URL 中。
+4. 在 **Settings → Domains & Routes → Add → Custom domain** 绑定自己的域名。中国大陆网络通常无法访问 `workers.dev` 域名，因此需要使用自己的可访问域名。
+5. 访问 `https://你的域名/health`。返回 `{"ok":true}` 表示 Worker 已启动；这只检查 Worker 是否在线，不会测试学校服务器或某个一卡通链接。
+
+更新 Worker 时，用新版本 `worker.js` 替换已部署代码并重新 Deploy。自建部署的运行情况、域名可用性和访问密钥由部署者负责。
+
+### HTTP API
+
+除网页 `/` 外，以下数据接口支持 POST；标注 GET 的也支持使用查询参数传入链接。请求链接应为钉钉复制的完整一卡通 URL。接口成功时返回相应格式；发生错误时返回 JSON：`{"ok":false,"error":{"code":"错误代码","message":"错误说明"}}`。
+
+| 路径 | 方法 | 成功返回 | 用途 |
+|---|---|---|---|
+| `/` | GET | HTML 网页 | 输入链接并显示付款码、余额；自动刷新。 |
+| `/api/card` | GET / POST | JSON | 返回 `ok`、`balance`、`code`、`qr`、`fetchedAt`、`refreshAfter`。`qr` 是 PNG 的 Base64 Data URL；没有图片时为 `null`。默认刷新间隔为 55 秒。 |
+| `/qr.html` | GET / POST | HTML | 可直接显示的二维码和余额页面。GET 页面会约每 55 秒自动重新加载；POST 返回单次结果，适合快捷指令配合“快速查看”。 |
+| `/qr.png` | GET / POST | PNG 图片 | 直接返回二维码图像。若学校页面没有二维码图片，会返回错误。 |
+| `/code` | GET / POST | 纯文本 | 返回学校页面中解析到的付款码内容，可用于自行生成二维码。 |
+| `/balance` | GET / POST | 纯文本 | 返回余额数字，例如 `264.41`。 |
+| `/health` | GET | JSON | Worker 健康检查，正常时返回 `{"ok":true}`；不请求学校服务器。 |
+
+`/favicon.svg`、`/favicon.ico` 和 `/apple-touch-icon.png` 等路径提供网页图标，不需要提交一卡通链接。
+
+#### POST 请求示例
+
+**推荐：JSON 请求**（把 `https://你的 Worker 域名` 替换为自己的域名；不要把真实链接或 `openid` 发给他人）：
+
+```bash
+curl 'https://你的-worker-域名/api/card' \
+  -H 'Content-Type: application/json' \
+  -H 'X-Access-Key: 你的访问密钥' \
+  --data '{"link":"https://dkykt.info.bit.edu.cn/home/openHomePage?openid=你的openid"}'
+```
+
+如果部署没有设置 `ACCESS_KEY`，删除 `X-Access-Key` 这一行。也可以用表单格式 `link=完整链接`，或将完整链接作为 `text/plain` 请求体；JSON 格式最便于集成。POST 请求中链接放在请求体，而不是 URL 中。
+
+**GET 请求**也可通过 `?link=` 传入 URL 编码后的完整链接，例如：
+
+```text
+https://你的-worker-域名/api/card?link=<URL 编码后的完整一卡通链接>
+```
+
+GET 方便在地址栏测试，但完整链接会出现在 URL、浏览器历史记录以及可能的访问日志中，含 `openid` 的链接不建议这样传递。若必须通过 GET 使用访问密钥，Worker 也接受 `?key=`，但该参数同样可能被记录；优先使用 POST 的 `X-Access-Key` 请求头。
+
+### 常见错误与排查
+
+| 错误 | 含义与处理 |
+|---|---|
+| `MISSING_LINK`、`INVALID_LINK`、`WRONG_HOST`、`MISSING_OPENID`、`INVALID_OPENID` | 输入不是完整的一卡通链接、链接域名不正确或没有有效 `openid`。回到钉钉重新复制完整链接，不要自行删改参数。 |
+| `UNAUTHORIZED`（HTTP 401） | 此 Worker 已设置 `ACCESS_KEY`，但请求没有携带正确密钥。网页端向部署者获取；API 使用 `X-Access-Key` 请求头。 |
+| `QR_NOT_FOUND`、`UPSTREAM_ERROR`（HTTP 502） | 学校页面结构变化、链接失效或学校服务器返回错误。先从钉钉重新复制链接；若仍失败，稍后再试。 |
+| `UPSTREAM_UNREACHABLE`（HTTP 504） | Worker 在超时内无法连接学校服务器，通常是网络或上游服务暂时不可用；稍后重试。 |
+| `QR_IMAGE_NOT_FOUND` | 学校页面未提供二维码图片。若响应中仍能取得付款码内容，可改用 `/code` 并自行生成二维码。 |
+| `NOT_FOUND`、`METHOD_NOT_ALLOWED` | 请求路径不存在或 HTTP 方法不受支持；检查接口路径和上表中的方法。 |
+
+排查时请勿把真实一卡通链接、`openid`、付款码或访问密钥贴到 Issue 中。如问题持续存在，可以提交不含个人凭证的错误代码、HTTP 状态码和复现步骤。
 
 ---
 
