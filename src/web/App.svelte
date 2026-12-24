@@ -7,10 +7,12 @@
   import LimitsPage from './pages/LimitsPage.svelte';
   import Onboarding from './pages/Onboarding.svelte';
   import Pay from './pages/Pay.svelte';
+  import Shares from './pages/Shares.svelte';
   import Settings from './pages/Settings.svelte';
 
   const TABS: { route: Route; icon: string; label: string }[] = [
     { route: '/', icon: 'qr', label: '付款码' },
+    { route: '/share', icon: 'share', label: '分享' },
     { route: '/bills', icon: 'list', label: '账单' },
     { route: '/settings', icon: 'settings', label: '设置' },
   ];
@@ -34,6 +36,8 @@
   {:else if app.route === '/limits'}
     <LimitsPage session={app.session} />
   {:else if app.route === '/share'}
+    <Shares />
+  {:else if app.route === '/share/new'}
     <CreateShare session={app.session} />
   {:else}
     <Pay session={app.session} />

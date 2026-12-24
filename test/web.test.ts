@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { globSync, readFileSync } from 'node:fs';
+import { loadShares, saveShares } from '../src/web/lib/shares.ts';
 import { clearSession, loadSession, saveSession } from '../src/web/lib/session.ts';
 
 const root = new URL('../', import.meta.url).pathname;
@@ -42,6 +43,25 @@ test('登录信息：到期或损坏时删除；浏览器禁止存储时不报�
   assert.equal(saveSession(denied, session), false);
 });
 
+test('分享记录：保存、读取；忽略损坏的内容，服务器删除后不再保留', () => {
+  const store = memoryStore();
+  const share = { id: 'a'.repeat(22), token: 'b'.repeat(22), expiresAt: 1000 };
+  assert.deepEqual(loadShares(store, 0), []);
+  saveShares(store, [share]);
+  const day = 24 * 3600 * 1000;
+  assert.deepEqual(loadShares(store, 999 + day), [share]);
+  assert.deepEqual(loadShares(store, 1000 + day), []);
+  saveShares(store, []);
+  assert.equal(store.data.size, 0);
+  for (const bad of ['{', 'null', '{}', '[null,1,{"id":"x"}]', JSON.stringify([{ ...share, id: '<b>' }])]) {
+    assert.deepEqual(loadShares(memoryStore({ 'bitpay.shares': bad }), 0), []);
+  }
+  const fail = () => { throw new Error('denied'); };
+  const denied = { getItem: fail, setItem: fail, removeItem: fail };
+  assert.deepEqual(loadShares(denied, 0), []);
+  saveShares(denied, [share]);
+});
+
 test('页面：严格 CSP，没有内联脚本、样式、第三方资源或原始 HTML 写入', () => {
   const csp = /Content-Security-Policy: (.*)/.exec(read('public/_headers'))![1]!;
   assert.ok(!csp.includes('unsafe'));
@@ -59,7 +79,7 @@ test('页面：严格 CSP，没有内联脚本、样式、第三方资源或原�
 });
 
 test('分享页面不载入保存的凭证', () => {
-  for (const f of ['src/web/pages/OpenShare.svelte', 'src/web/pages/ManageShare.svelte']) {
-    assert.doesNotMatch(read(f), /app\.svelte|session\.ts|localStorage/);
+  for (const f of ['src/web/pages/OpenShare.svelte', 'src/web/pages/ManageShare.svelte', 'src/web/components/ShareStatus.svelte']) {
+    assert.doesNotMatch(read(f), /app\.svelte|session\.ts|shares\.ts|localStorage/);
   }
 });

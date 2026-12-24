@@ -54,7 +54,9 @@
       const manage = randomBytes(16);
       const { id, iv, ct } = await encryptCredential(session.credential, policy, secret);
       await call('/api/share', { id, iv, ct, policy, manageHash: await sha256(manage) }, session.accessKey);
-      result = { share: `${location.origin}/s#${b64u(secret)}`, manage: `${location.origin}/m#${id}.${b64u(manage)}` };
+      const manageToken = b64u(manage);
+      app.addShare({ id, token: manageToken, expiresAt: Date.now() + policy.validSeconds * 1000 });
+      result = { share: `${location.origin}/s#${b64u(secret)}`, manage: `${location.origin}/m#${id}.${manageToken}` };
     } catch (err) {
       const failure = asFailure(err);
       if (needsNewLink(failure.code)) app.signOut(failure.message);
@@ -68,7 +70,7 @@
 </script>
 
 <div class="bar">
-  <button class="icon-btn" type="button" aria-label="返回" onclick={() => app.go('/', true)}><Icon name="back" /></button>
+  <button class="icon-btn" type="button" aria-label="返回" onclick={() => app.back('/share')}><Icon name="back" /></button>
   <span class="bar-title">分享付款码</span>
   <span class="spacer"></span>
 </div>
@@ -76,18 +78,19 @@
 {#if result}
   <div class="card">
     <CopyField title="分享链接" value={result.share} copied="已复制分享链接，可以发送给对方"
-               hint="请将此链接发送给对方，并提醒对方到达收银台后再点击显示。" />
+               hint="请将此链接发送给对方，并提醒对方到达收银台后再点击显示。离开本页后无法再次查看此链接。" />
     {#if 'share' in navigator}
       <button class="btn btn-secondary" type="button" onclick={send}><Icon name="share" />发送给对方</button>
     {/if}
-    <CopyField title="管理链接" value={result.manage} copied="已复制管理链接，请自行保存"
-               hint="用于查看状态或随时停止分享。请自行保存，不要发送给对方；离开本页后无法找回。" />
-    <a class="btn btn-secondary" href={result.manage} target="_blank" rel="noopener">查看或停止分享</a>
+    <CopyField title="管理链接" value={result.manage} copied="已复制管理链接，请勿发送给对方"
+               hint={app.saved
+                 ? '已保存在此设备，可在“分享”页面查看状态或停止分享。如需在其他设备上操作，请复制此链接；请勿发送给对方。'
+                 : '用于查看状态或停止分享。关闭或刷新页面后无法找回，请自行保存；请勿发送给对方。'} />
+    <button class="btn btn-secondary" type="button" onclick={() => app.go('/share', true)}>查看或停止分享</button>
     <button class="btn btn-secondary" type="button" onclick={() => { result = null; }}>创建新的分享</button>
   </div>
 {:else}
   <form class="card" onsubmit={submit}>
-    <p class="desc">生成临时链接后，对方可以查看你的付款码，但无法查看你的一卡通链接和余额。</p>
     <p class="label" id="withinLabel">链接有效时间</p>
     <div class="choices" role="radiogroup" aria-labelledby="withinLabel">
       {#each [[300, '5 分钟'], [900, '15 分钟'], [1800, '30 分钟'], [3600, '1 小时']] as const as [value, label] (value)}

@@ -158,7 +158,7 @@
 {/if}
 
 <div class="actions">
-  <button class="btn" type="button" onclick={() => app.go('/share')}><Icon name="share" />分享付款码</button>
+  <button class="btn" type="button" onclick={() => app.go('/share/new')}><Icon name="share" />分享付款码</button>
   <a class="btn" href={RECHARGE_URL} target="_blank" rel="noopener noreferrer"><Icon name="wallet" />充值</a>
 </div>
 
