@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Alert from '../components/Alert.svelte';
+  import BalanceCard from '../components/BalanceCard.svelte';
   import Icon from '../components/Icon.svelte';
-  import QuotaCard from '../components/QuotaCard.svelte';
   import QrPanel from '../components/QrPanel.svelte';
   import { asFailure, call, needsNewLink } from '../lib/api.ts';
   import { app } from '../lib/app.svelte.ts';
@@ -154,7 +154,7 @@
 {/if}
 
 {#if !result}
-  <div class="balance"><span>余额</span><strong>{balance ?? '--'}<small>元</small></strong></div>
+  <BalanceCard {balance} {limits} />
 {/if}
 
 <div class="actions">
@@ -163,4 +163,9 @@
 </div>
 
 <!-- 放在按钮下方：读取完成后才出现，不能把按钮推走 -->
-<QuotaCard info={limits} />
+{#if limits?.previous}
+  <button class="card link-card lowered" type="button" onclick={() => app.go('/limits')}>
+    <span>{limits.previous.active ? '限额分享进行中，限额已临时调低' : '分享时调低了限额，点击恢复'}</span>
+    <Icon name="next" />
+  </button>
+{/if}
