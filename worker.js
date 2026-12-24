@@ -1291,9 +1291,11 @@ const SHARE_ICONS = `
 <svg xmlns="http://www.w3.org/2000/svg" hidden>
   <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
 </svg>`;
 
 const SHARE_CSS = `
+  .field-btn.copied { color: var(--accent); }
   .btn-secondary { background: var(--field); color: var(--text); margin-top: 12px; }
   .btn-danger { background: var(--danger); color: #fff; margin-top: 20px; }
   .choices { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
@@ -1478,12 +1480,24 @@ ${SHARE_CRYPTO_JS}
     }
   });
 
+  // 复制成功后图标变成对勾，2 秒后恢复
+  function flashCopied(btn) {
+    var set = function (on) {
+      btn.classList.toggle('copied', on);
+      btn.querySelector('use').setAttribute('href', on ? '#i-check' : '#i-copy');
+    };
+    set(true);
+    clearTimeout(btn.copiedTimer);
+    btn.copiedTimer = setTimeout(function () { set(false); }, 2000);
+  }
+
   $('shareResult').addEventListener('click', async function (e) {
     var btn = e.target.closest('[data-copy]');
     if (!btn) return;
     var input = $(btn.dataset.copy);
     try {
       await navigator.clipboard.writeText(input.value);
+      flashCopied(btn);
       $('copyHint').textContent = input.id === 'shareLink' ? '已复制分享链接，可以发给对方' : '已复制管理链接，请自己保留';
     } catch (err) {
       input.focus(); input.select();
