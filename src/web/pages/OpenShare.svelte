@@ -97,7 +97,7 @@
   {:else if phase === 'open' && (qr || busy)}
     <QrPanel {qr} loading={busy} progress={left / period}>
       <p class="meta">{busy ? '正在获取…' : nextAt ? `${left} 秒后换新码` : `请在 ${left} 秒内付款`}</p>
-      {#if qr && capCents !== null}<p class="meta">对方设置了限额：总共最多可付 ¥{yuan(capCents)}</p>{/if}
+      {#if qr && capCents !== null}<p class="meta">对方设置了限额：总共最多可付 {yuan(capCents)} 元</p>{/if}
       {#if qr}
         <p class="meta">
           {codesLeft > 0

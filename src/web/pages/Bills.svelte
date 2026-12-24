@@ -114,8 +114,8 @@
 {:else if items}
   <div class="card">
     <div class="totals">
-      <div><span>支出 · {spent.length} 笔</span><strong>¥{yuan(sum(spent))}</strong></div>
-      <div><span>收入 · {received.length} 笔</span><strong>¥{yuan(sum(received))}</strong></div>
+      <div><span>支出 · {spent.length} 笔</span><strong>{yuan(sum(spent))} <small>元</small></strong></div>
+      <div><span>收入 · {received.length} 笔</span><strong>{yuan(sum(received))} <small>元</small></strong></div>
     </div>
   </div>
 
@@ -123,7 +123,7 @@
     <div class="card">
       <p class="card-title">支出最多的商户</p>
       <dl class="rows">
-        {#each merchants as m (m.name)}<dt>{m.name} · {m.count} 笔</dt><dd>¥{yuan(m.cents)}</dd>{/each}
+        {#each merchants as m (m.name)}<dt>{m.name} · {m.count} 笔</dt><dd>{yuan(m.cents)} 元</dd>{/each}
       </dl>
     </div>
   {/if}

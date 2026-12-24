@@ -29,7 +29,7 @@
   const warning = $derived(capped
     ? '你自己在分享期间用付款码付款，也会占用这个金额。请只分享给你信任的人。'
     : limits
-    ? `对方在有效期内可以用你的余额付款，单次最多 ¥${yuan(limits.perPayment)}，每天合计最多 ¥${yuan(limits.perDay)}（你的付款码限额）。请只分享给你信任的人。`
+    ? `对方在有效期内可以用你的余额付款，单次最多 ${yuan(limits.perPayment)} 元，每天合计最多 ${yuan(limits.perDay)} 元（你的付款码限额）。请只分享给你信任的人。`
     : '对方在有效期内可以用你的余额付款，金额只受你的付款码限额限制。请只分享给你信任的人。');
 
   onMount(async () => {
@@ -120,8 +120,8 @@
       <label class="label" for="cap">对方总共最多能花（元）</label>
       <div class="field"><input id="cap" type="text" inputmode="decimal" autocomplete="off" bind:value={cap} oninput={() => { error = ''; }}></div>
       <p class="hint">
-        {#if limits && capCents && capCents > limits.perPayment}你的每次限额是 ¥{yuan(limits.perPayment)}，对方单次不能超过它。{/if}
-        {#if remaining !== null && capCents && capCents > remaining}你今天只剩 ¥{yuan(remaining)} 可付，对方最多只能花这么多。{/if}
+        {#if limits && capCents && capCents > limits.perPayment}你的每次限额是 {yuan(limits.perPayment)} 元，对方单次不能超过它。{/if}
+        {#if remaining !== null && capCents && capCents > remaining}你今天只剩 {yuan(remaining)} 元 可付，对方最多只能花这么多。{/if}
         多个付款码共用这个金额。
       </p>
       <div class="switch-row">

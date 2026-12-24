@@ -93,7 +93,7 @@
         <dt>状态</dt><dd>{stateText(status)}</dd>
         <dt>已显示付款码</dt><dd>{status.codesUsed} / {status.maxCodes}</dd>
         {#if status.capCents !== null}
-          <dt>对方最多能花</dt><dd>¥{yuan(status.capCents)}</dd>
+          <dt>对方最多能花</dt><dd>{yuan(status.capCents)} 元</dd>
           {#if status.limitState}<dt>付款码限额</dt><dd>{LIMIT_STATES[status.limitState]}</dd>{/if}
         {/if}
         <dt>创建时间</dt><dd>{time(status.createdAt)}</dd>

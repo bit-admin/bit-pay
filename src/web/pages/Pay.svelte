@@ -138,7 +138,7 @@
     <div class={['result-icon', result.status]}><Icon name={result.status === 'paid' ? 'check' : 'alert'} /></div>
     <h2>{result.status === 'paid' ? '支付成功' : '支付未完成'}</h2>
     {#if result.status === 'failed'}<p class="desc">{result.message}</p>
-    {:else if result.cents !== null}<p class="amount">¥{yuan(result.cents)}</p>{/if}
+    {:else if result.cents !== null}<p class="amount">{yuan(result.cents)} <small>元</small></p>{/if}
     <button class="btn" type="button" onclick={refresh}>显示新的付款码</button>
   </div>
 {:else}

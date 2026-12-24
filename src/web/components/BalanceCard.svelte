@@ -6,15 +6,19 @@
   import Icon from './Icon.svelte';
 
   let { balance, limits }: { balance: string | null; limits: LimitInfo | null } = $props();
-  const show = (cents: number | null | undefined) => (cents == null ? '--' : `¥${yuan(cents)}`);
+  const show = (cents: number | null | undefined) => (cents == null ? '--' : yuan(cents));
 </script>
 
 <div class="balance">
-  <div class="balance-main"><span>余额</span><strong>{balance ?? '--'}<small>元</small></strong></div>
-  <button class="quota" type="button" aria-label="付款码限额" onclick={() => app.go('/limits')}>
-    <span>今日可付<b>{show(limits && left(limits))}</b></span>
-    <span>每次限额<b>{show(limits?.perPayment)}</b></span>
-    <span>每天限额<b>{show(limits?.perDay)}</b></span>
-    <Icon name="next" small />
+  <div class="balance-main"><span>余额</span><strong>{balance ?? '--'} <small>元</small></strong></div>
+  <button class="quota" type="button" onclick={() => app.go('/limits')}>
+    <span class="quota-limits">
+      <span>每次消费限额<b>{show(limits?.perPayment)} <small>元</small></b></span>
+      <span>每天消费限额<b>{show(limits?.perDay)} <small>元</small></b></span>
+    </span>
+    <span class="quota-left">
+      <span>今日剩余消费限额 {show(limits && left(limits))} 元</span>
+      <span class="quota-edit">修改限额<Icon name="next" small /></span>
+    </span>
   </button>
 </div>

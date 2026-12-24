@@ -88,11 +88,11 @@
 {#if current}
   <div class="card">
     <div class="totals">
-      <div><span>当前每次限额</span><strong>¥{yuan(current.perPayment)}</strong></div>
-      <div><span>当前每天限额</span><strong>¥{yuan(current.perDay)}</strong></div>
+      <div><span>当前每次限额</span><strong>{yuan(current.perPayment)} <small>元</small></strong></div>
+      <div><span>当前每天限额</span><strong>{yuan(current.perDay)} <small>元</small></strong></div>
     </div>
     {#if current.spentToday !== null}
-      <p class="hint">今天付款码已付 ¥{yuan(current.spentToday)}，还可付 ¥{yuan(remaining ?? 0)}。</p>
+      <p class="hint">今天付款码已付 {yuan(current.spentToday)} 元，还可付 {yuan(remaining ?? 0)} 元。</p>
     {/if}
   </div>
 
@@ -100,7 +100,7 @@
     <div class="card"><p class="desc no-margin">限额分享正在进行，限额已临时调低。现在修改限额会让这个分享失效。</p></div>
   {:else if previous}
     <div class="card">
-      <p class="desc">分享付款码时调低了限额，之后没有恢复。原来是每次 ¥{yuan(previous.perPayment)}，每天 ¥{yuan(previous.perDay)}。</p>
+      <p class="desc">分享付款码时调低了限额，之后没有恢复。原来是每次 {yuan(previous.perPayment)} 元，每天 {yuan(previous.perDay)} 元。</p>
       <button class="btn" type="button" disabled={busy} onclick={() => restore(previous)}>恢复原来的限额</button>
     </div>
   {/if}
