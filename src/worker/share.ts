@@ -23,7 +23,7 @@ const matches = (re: RegExp, v: unknown): v is string => typeof v === 'string' &
 const badShare = () => new ApiError(400, 'INVALID_SHARE', '分享参数不正确');
 
 function checkPolicy(p: unknown): SharePolicy {
-  if (!hasExactly(p, ['openWithin', 'sessionSeconds', 'maxCodes', 'closeOnDrop', 'capCents', 'restoreLimit'])) throw badShare();
+  if (!hasExactly(p, ['validSeconds', 'maxCodes', 'closeOnDrop', 'capCents', 'restoreLimit'])) throw badShare();
   for (const [k, [min, max]] of Object.entries(POLICY_RANGES)) {
     const v = p[k as keyof typeof POLICY_RANGES];
     if (!Number.isInteger(v) || (v as number) < min || (v as number) > max) throw badShare();
@@ -59,10 +59,8 @@ export async function shareManage(env: Env, body: unknown, op: 'status' | 'revok
     env, body.id, op, { manageHash: await sha256(unb64u(body.manageToken)) });
   let limitState: LimitState | null = null;
   if (guardId) {
-    const shareId = body.id;
-    // 已显示的付款码仍可能有效，因此停止分享后也要等它过期再恢复限额
-    if (op === 'revoke') await callGuardById(env, guardId, 'finish', { shareId, at: Date.now() + CODE_GRACE_MS });
-    limitState = (await callGuardById<{ state: LimitState | null }>(env, guardId, 'status', { shareId })).state;
+    // 停止分享不会提前恢复限额：已显示的付款码仍可能有效，限额照常在它过期后恢复
+    limitState = (await callGuardById<{ state: LimitState | null }>(env, guardId, 'status', { shareId: body.id })).state;
   }
   return { ...status, limitState };
 }
@@ -96,26 +94,19 @@ export async function shareOpen(env: Env, body: unknown, request: Request) {
   }
 
   // 只有 commit 通过（期间未被停止、未到期、余额未下降）才返回二维码
-  let committed: { sessionEndsAt: number; codesLeft: number };
-  try {
-    committed = await callShare(env, id, 'commit', { rid: lease.rid, cents: toCents(card.balance), guardId });
-  } catch (err) {
-    if (guardId) await callGuardById(env, guardId, 'finish', { shareId: id, at: Date.now() + CODE_GRACE_MS }).catch(() => {});
-    throw err;
-  }
-  const { sessionEndsAt, codesLeft } = committed;
+  const { endsAt, codesLeft } = await callShare<{ endsAt: number; codesLeft: number }>(
+    env, id, 'commit', { rid: lease.rid, cents: toCents(card.balance), guardId });
   if (guardId) {
-    // 最后一个付款码过期后再恢复限额。失败时不返回二维码，否则限额可能在付款码仍有效时就恢复
-    await callGuardById(env, guardId, 'extend', { shareId: id, at: (codesLeft ? sessionEndsAt : Date.now()) + CODE_GRACE_MS });
+    // 这个付款码过期后再恢复限额。失败时不返回二维码，否则限额可能在付款码仍有效时就恢复
+    await callGuardById(env, guardId, 'extend', { shareId: id, at: Date.now() + CODE_GRACE_MS });
   }
-  const maxAge = Math.max(1, Math.ceil((sessionEndsAt - Date.now()) / 1000));
+  const maxAge = Math.max(1, Math.ceil((endsAt - Date.now()) / 1000));
   return {
     data: {
       ok: true,
       qr: `data:image/png;base64,${card.qrBase64}`,
       fetchedAt: card.fetchedAt,
-      refreshAfter: REFRESH_SECONDS,
-      sessionEndsAt: new Date(sessionEndsAt).toISOString(),
+      endsAt: new Date(endsAt).toISOString(),
       codesLeft,
       capCents,
     },

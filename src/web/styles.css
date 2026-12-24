@@ -141,6 +141,8 @@ button.link-card { width: 100%; border: 0; font: inherit; font-size: 15px; text-
 .alert .ic { margin-top: 1px; }
 .field-btn.copied { color: var(--accent); }
 .btn-secondary { background: var(--field); color: var(--text); margin-top: 12px; }
+/* 直接放在页面背景上时，用卡片的底色，否则看不出是按钮 */
+main > .btn-secondary { background: var(--card); }
 .btn-danger { background: var(--danger); color: #fff; margin-top: 20px; }
 .choices { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .choices label { position: relative; }

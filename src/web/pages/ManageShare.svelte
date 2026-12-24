@@ -11,9 +11,8 @@
     state: 'waiting' | 'active' | 'ended';
     endReason: string | null;
     createdAt: string;
-    openBy: string;
-    sessionStartedAt: string | null;
-    sessionEndsAt: string | null;
+    endsAt: string;
+    openedAt: string | null;
     endedAt: string | null;
     codesUsed: number;
     maxCodes: number;
@@ -49,8 +48,8 @@
   let seq = 0; // 用来丢弃较早发出、较晚返回的结果
 
   const time = (iso: string) => new Date(iso).toLocaleString('zh-CN', { hour12: false });
-  const stateText = (d: Status) => d.state === 'waiting' ? '等待对方打开' : d.state === 'active' ? '对方正在使用'
-    : REASONS[d.endReason ?? ''] ?? (d.sessionStartedAt ? '已结束：已达到时间上限' : '已过期：对方未在有效时间内打开');
+  const stateText = (d: Status) => d.state === 'waiting' ? '等待对方打开' : d.state === 'active' ? '对方已打开'
+    : REASONS[d.endReason ?? ''] ?? (d.openedAt ? '已结束：链接已过期' : '已过期：对方未在有效时间内打开');
 
   async function run(op: 'status' | 'revoke') {
     const mine = ++seq;
@@ -100,7 +99,7 @@
         {#if status.endedAt}
           <dt>结束时间</dt><dd>{time(status.endedAt)}</dd>
         {:else}
-          <dt>有效至</dt><dd>{time(status.sessionEndsAt ?? status.openBy)}</dd>
+          <dt>有效至</dt><dd>{time(status.endsAt)}</dd>
         {/if}
       </dl>
       {#if !ended}

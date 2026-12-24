@@ -1,4 +1,4 @@
-// 限额分享：取码前调低限额，结束后恢复。学校时间为 2026-01-01 08:00（北京时间）
+// 限额分享：取码前调低限额，付款码过期后恢复。学校时间为 2026-01-01 08:00（北京时间）
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sha256, b64u } from '../src/shared/encoding.ts';
@@ -7,7 +7,7 @@ import { CODE, OPENID, POLICY, clock, post, setup } from './helpers.ts';
 
 type Setup = Awaited<ReturnType<typeof setup>>;
 const start = async (policy = {}) => {
-  const s = await setup({ policy: { maxCodes: 1, sessionSeconds: 60, closeOnDrop: false, capCents: 3000, restoreLimit: true, ...policy } });
+  const s = await setup({ policy: { maxCodes: 1, closeOnDrop: false, capCents: 3000, restoreLimit: true, ...policy } });
   s.school.rows = [
     { txdate: '2026-01-01 07:30:00', txamt: '-40.00', txcode: '1250' },
     { txdate: '2026-01-01 07:40:00', txamt: '-9.00', txcode: '1210' }, // 实体卡
@@ -20,7 +20,7 @@ const guard = (s: Setup) => [...s.env.LIMITS.objects.keys()][0]!;
 const alarm = (s: Setup) => s.env.LIMITS.fireAlarm(guard(s));
 const state = async (s: Setup) => (await s.status()).data.limitState;
 
-test('取码前把每天限额设为“今天已花 + 上限”，最后一个码过期后恢复', async () => {
+test('取码前把每天限额设为“今天已花 + 上限”，付款码过期后恢复', async () => {
   const s = await start();
   let during: string[] = [];
   s.school.hook = () => { during = limits(s); };
@@ -58,12 +58,28 @@ test('不会高于用户自己的限额', async () => {
   assert.equal(s.school.limitPosts.length, 0);
 });
 
-test('多个码共用一个总额，全部结束后才恢复', async () => {
-  const s = await start({ maxCodes: 2, sessionSeconds: 120 });
+test('连续取码：上一个码的恢复时间顺延到新码过期', async () => {
+  const s = await start({ maxCodes: 2 });
+  const { cookie } = await s.open();
+  clock.advance(60);
+  assert.equal((await s.open(cookie)).status, 200);
+  clock.advance(60);
+  assert.equal(await alarm(s), false);
+  assert.deepEqual(limits(s), ['30.00', '70.00']);
+  clock.advance(30);
+  await alarm(s);
+  assert.deepEqual(limits(s), ['60.00', '200.00']);
+});
+
+test('两次取码之间恢复限额；下一个码重新调低，总额不变', async () => {
+  const s = await start({ maxCodes: 2 });
   const { cookie } = await s.open();
   s.school.rows.push({ txdate: '2026-01-01 08:00:30', txamt: '-20.00', txcode: '1250' });
-  clock.advance(100);
-  assert.equal(await alarm(s), false);
+  clock.advance(90);
+  await alarm(s);
+  assert.deepEqual(limits(s), ['60.00', '200.00']);
+  assert.equal(await state(s), 'restored');
+  clock.advance(600);
   assert.equal((await s.open(cookie)).status, 200);
   assert.deepEqual(limits(s), ['30.00', '70.00']); // 没有再加 30
   clock.advance(90);
@@ -137,7 +153,7 @@ test('不恢复：保持调低；下一次分享以原来的限额为准', async
   assert.deepEqual(limits(s), ['30.00', '70.00']);
 
   const secret = crypto.getRandomValues(new Uint8Array(16));
-  const policy = { ...POLICY, maxCodes: 1, sessionSeconds: 60, closeOnDrop: false, capCents: 5000, restoreLimit: true };
+  const policy = { ...POLICY, maxCodes: 1, closeOnDrop: false, capCents: 5000, restoreLimit: true };
   const enc = await encryptCredential(s.credential, policy, secret);
   await post(s.env, '/api/share', { ...enc, policy, manageHash: await sha256(new Uint8Array(16)) });
   assert.equal((await post(s.env, '/api/share/open', { secret: b64u(secret) })).status, 200);
@@ -151,7 +167,7 @@ test('同一账号同时只能有一个限额分享；结束后可以使用另�
   const s = await start();
   await s.open();
   const secret = crypto.getRandomValues(new Uint8Array(16));
-  const policy = { ...POLICY, maxCodes: 1, sessionSeconds: 60, closeOnDrop: false, capCents: 1000, restoreLimit: true };
+  const policy = { ...POLICY, maxCodes: 1, closeOnDrop: false, capCents: 1000, restoreLimit: true };
   const enc = await encryptCredential(s.credential, policy, secret);
   await post(s.env, '/api/share', { ...enc, policy, manageHash: await sha256(new Uint8Array(16)) });
   const other = async () => { const r = await post(s.env, '/api/share/open', { secret: b64u(secret) }); return (await r.json() as any).error?.code; };
@@ -163,8 +179,42 @@ test('同一账号同时只能有一个限额分享；结束后可以使用另�
   assert.deepEqual(limits(s), ['10.00', '50.00']);
 });
 
+test('期间用过另一个分享：原来的分享仍沿用自己的总额', async () => {
+  const s = await start({ maxCodes: 2 });
+  const { cookie } = await s.open();
+  s.school.rows.push({ txdate: '2026-01-01 08:00:30', txamt: '-25.00', txcode: '1250' });
+  clock.advance(90);
+  await alarm(s);
+  const secret = crypto.getRandomValues(new Uint8Array(16));
+  const policy = { ...POLICY, maxCodes: 1, closeOnDrop: false, capCents: 1000, restoreLimit: true };
+  const enc = await encryptCredential(s.credential, policy, secret);
+  await post(s.env, '/api/share', { ...enc, policy, manageHash: await sha256(new Uint8Array(16)) });
+  assert.equal((await post(s.env, '/api/share/open', { secret: b64u(secret) })).status, 200);
+  assert.deepEqual(limits(s), ['10.00', '75.00']);
+  clock.advance(90);
+  await alarm(s);
+  assert.equal((await s.open(cookie)).status, 200);
+  assert.deepEqual(limits(s), ['30.00', '70.00']);
+  clock.advance(90);
+  await alarm(s);
+  assert.deepEqual(limits(s), ['60.00', '200.00']);
+});
+
+test('两次取码之间修改限额：不影响分享，也不会高于新的限额', async () => {
+  const s = await start({ maxCodes: 2 });
+  const { cookie } = await s.open();
+  clock.advance(90);
+  await alarm(s);
+  s.school.limits = { perPayment: '20.00', perDay: '100.00' };
+  assert.equal((await s.open(cookie)).status, 200);
+  assert.deepEqual(limits(s), ['20.00', '70.00']);
+  clock.advance(90);
+  await alarm(s);
+  assert.deepEqual(limits(s), ['20.00', '100.00']);
+});
+
 test('用户中途修改限额：不再出码，也不覆盖用户的修改', async () => {
-  const s = await start({ maxCodes: 3, sessionSeconds: 180 });
+  const s = await start({ maxCodes: 3 });
   const { cookie } = await s.open();
   s.school.limits = { perPayment: '45.00', perDay: '150.00' };
   assert.equal((await s.open(cookie)).data.error.code, 'SHARE_LIMIT_CHANGED');
@@ -181,7 +231,7 @@ test('用户中途修改限额：不再出码，也不覆盖用户的修改', as
 });
 
 test('停止分享：等已显示的码过期后恢复', async () => {
-  const s = await start({ maxCodes: 10, sessionSeconds: 600 });
+  const s = await start({ maxCodes: 10 });
   await s.open();
   clock.advance(20);
   assert.equal((await s.revoke()).data.limitState, 'applied');
@@ -195,18 +245,18 @@ test('取码期间被停止：不返回二维码，限额随后恢复', async ()
   const s = await start();
   s.school.hook = async () => { await s.revoke(); };
   assert.equal((await s.open()).data.error.code, 'SHARE_REVOKED');
-  clock.advance(90);
+  clock.advance(120);
   await alarm(s);
   assert.deepEqual(limits(s), ['60.00', '200.00']);
 });
 
 test('临近零点或跨过零点时不出码', async () => {
-  const s = await start({ openWithin: 86400 });
+  const s = await start({ validSeconds: 86400 });
   clock.set(Date.UTC(2026, 0, 1, 15, 58, 30));
   assert.equal((await s.open()).data.error.code, 'SHARE_LIMIT_MIDNIGHT');
   assert.equal(s.school.homeCalls, 0);
 
-  const t = await start({ openWithin: 86400, maxCodes: 10, sessionSeconds: 600 });
+  const t = await start({ validSeconds: 86400, maxCodes: 10 });
   clock.set(Date.UTC(2026, 0, 1, 15, 57));
   const { cookie } = await t.open();
   clock.advance(240);

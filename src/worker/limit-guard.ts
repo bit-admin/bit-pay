@@ -1,6 +1,6 @@
 // 限额分享：Durable Object（每个一卡通账号一个实例，名称见 accountId）。
-// 对方取码前把付款码限额调低，最后一个付款码过期后恢复。
-// openid 只放在内存里，绝不写入存储：未完成的计时器会让实例留在内存中（最长 15 分钟，足够覆盖一次分享）。
+// 对方每次取码前把付款码限额调低，这个付款码过期后恢复；下次取码时再调低到同一个总额。
+// openid 只放在内存里，绝不写入存储：未完成的计时器会让实例留在内存中，每次只需要约 2 分钟。
 // 如果实例在此期间重启，openid 就没有了，限额保持调低，由用户在限额页面一键恢复。
 import { today } from '../shared/dates.ts';
 import type { Limits } from '../shared/limits.ts';
@@ -26,7 +26,8 @@ interface GuardRecord {
   applied: Limits;
   /** 学校是否已确认调低生效 */
   confirmed: boolean;
-  day: string;
+  /** 每个分享第一次算出的限额。两次取码之间会恢复限额，也可能用过另一个分享，因此按分享分别保存 */
+  caps: Record<string, { target: Limits; day: string; at: number }>;
   activeUntil: number;
   attempts: number;
   purgeAt: number;
@@ -83,10 +84,9 @@ export class LimitGuard {
     if (op === 'apply') return this.apply(body);
     const rec = this.load();
     switch (op) {
-      case 'extend': // 显示了付款码：等到分享结束
-      case 'finish': // 分享提前结束：只能提前，不能推迟
+      case 'extend': // 显示了付款码：等到它过期
         if (rec?.shareId === body.shareId && rec?.state === 'applied') {
-          rec.activeUntil = op === 'extend' ? body.at : Math.min(rec.activeUntil, body.at);
+          rec.activeUntil = body.at;
           await this.save(rec);
         }
         return { ok: true };
@@ -109,7 +109,8 @@ export class LimitGuard {
     if (old && !mine && old.state === 'applied' && now < old.activeUntil) {
       throw new ApiError(409, 'SHARE_LIMIT_BUSY', '对方的另一个限额分享正在使用中，请稍后重试');
     }
-    if (mine && mine.day !== today(now)) throw midnightError();
+    const cap = old?.caps?.[shareId]; // 旧版本的记录没有 caps
+    if (cap && cap.day !== today(now)) throw midnightError();
     if (mine?.state === 'changed') throw changedError();
 
     const session = await openSession(openid, deadline);
@@ -126,16 +127,19 @@ export class LimitGuard {
     const original = lowered ? old.original : current;
     // 同一个分享沿用第一次算出的限额，这样多个付款码共用一个总额
     let target: Limits;
-    if (mine) {
-      target = lower(mine.applied, original);
+    if (cap) {
+      target = lower(cap.target, original);
     } else {
       const perDay = Math.min(await spentToday(session) + capCents, original.perDay);
       target = { perPayment: Math.min(capCents, original.perPayment, perDay), perDay };
     }
 
+    const caps = Object.fromEntries(Object.entries(old?.caps ?? {}).filter(([, c]) => now - c.at < DAY_MS));
+    caps[shareId] = cap ?? { target, day: today(now), at: now };
+
     // 先记录再修改：即使修改时超时，之后也能恢复
     const rec: GuardRecord = {
-      shareId, state: 'applied', restore, original, applied: target, confirmed: false, day: today(now),
+      shareId, state: 'applied', restore, original, applied: target, confirmed: false, caps,
       activeUntil: Math.max(mine?.state === 'applied' ? mine.activeUntil : 0, now + PENDING_MS), attempts: 0, purgeAt: 0,
     };
     this.openid = restore ? openid : null;
@@ -146,7 +150,7 @@ export class LimitGuard {
     return { ok: true };
   }
 
-  /** 由闹钟触发：分享结束后恢复限额，最多尝试 3 次；最后清除记录 */
+  /** 由闹钟触发：付款码过期后恢复限额，最多尝试 3 次；最后清除记录 */
   private async tick(): Promise<void> {
     const rec = this.load();
     if (!rec) return;

@@ -16,9 +16,9 @@ type EndReason = 'expired' | 'revoked' | 'max_codes' | 'balance_drop' | 'too_man
 interface BaseRecord {
   manageHash: string;
   createdAt: number;
-  openBy: number;
-  sessionStartedAt: number | null;
-  sessionEndsAt: number | null;
+  endsAt: number;
+  /** 第一次成功获取付款码的时间 */
+  openedAt: number | null;
   codesUsed: number;
   maxCodes: number;
   capCents: number | null;
@@ -55,9 +55,7 @@ const notFound = () => new ApiError(404, 'SHARE_NOT_FOUND', '分享不存在，�
 
 function endedError(rec: EndedRecord) {
   if (rec.endReason === 'revoked') return new ApiError(410, 'SHARE_REVOKED', '对方已停止分享');
-  if (rec.endReason === 'expired' && !rec.sessionStartedAt) {
-    return new ApiError(410, 'SHARE_EXPIRED', '链接已过期：未在有效时间内打开');
-  }
+  if (rec.endReason === 'expired') return new ApiError(410, 'SHARE_EXPIRED', '链接已过期，本次分享已结束');
   if (rec.endReason === 'max_codes') {
     return new ApiError(410, 'SHARE_ENDED', '付款码已全部显示，本次分享已结束');
   }
@@ -114,8 +112,7 @@ export class ShareSession {
   }
 
   deadline(rec: ShareRecord): number {
-    if (rec.state === 'ended') return rec.purgeAt;
-    return rec.state === 'active' ? rec.sessionEndsAt! : rec.openBy;
+    return rec.state === 'ended' ? rec.purgeAt : rec.endsAt;
   }
 
   schedule(rec: ShareRecord): void {
@@ -137,9 +134,8 @@ export class ShareSession {
       purgeAt: endedAt + TOMBSTONE_MS,
       manageHash: rec.manageHash,
       createdAt: rec.createdAt,
-      openBy: rec.openBy,
-      sessionStartedAt: rec.sessionStartedAt,
-      sessionEndsAt: rec.sessionEndsAt,
+      endsAt: rec.endsAt,
+      openedAt: rec.openedAt,
       codesUsed: rec.codesUsed,
       maxCodes: rec.maxCodes,
       capCents: rec.capCents,
@@ -159,9 +155,8 @@ export class ShareSession {
       state: 'waiting',
       iv, ct, policy, manageHash,
       createdAt: now,
-      openBy: now + policy.openWithin * 1000,
-      sessionStartedAt: null,
-      sessionEndsAt: null,
+      endsAt: now + policy.validSeconds * 1000,
+      openedAt: null,
       sessionHash: null,
       firstCents: null,
       maxCodes: policy.maxCodes,
@@ -201,15 +196,11 @@ export class ShareSession {
     const dropped = rec.policy.closeOnDrop && cents != null && rec.firstCents != null && cents < rec.firstCents;
     if (dropped) throw endedError(this.end(rec, 'balance_drop', now));
 
-    const next: LiveRecord = { ...rec, state: 'active', codesUsed: rec.codesUsed + 1, sessionHash: rec.sessionHash || rec.lease!.tokenHash, lease: null, guardId };
+    const next: LiveRecord = { ...rec, state: 'active', codesUsed: rec.codesUsed + 1, sessionHash: rec.sessionHash || rec.lease!.tokenHash, openedAt: rec.openedAt ?? now, lease: null, guardId };
     if (next.firstCents == null) next.firstCents = cents;
-    if (!next.sessionStartedAt) {
-      next.sessionStartedAt = now;
-      next.sessionEndsAt = now + rec.policy.sessionSeconds * 1000;
-    }
     if (next.codesUsed >= next.maxCodes) this.end(next, 'max_codes', now);
     else this.save(next);
-    return { sessionEndsAt: next.sessionEndsAt, codesLeft: next.maxCodes - next.codesUsed };
+    return { endsAt: next.endsAt, codesLeft: next.maxCodes - next.codesUsed };
   }
 
   release({ rid }: { rid: string }, now: number) {
@@ -249,9 +240,8 @@ export class ShareSession {
       state: rec.state,
       endReason: rec.state === 'ended' ? rec.endReason : null,
       createdAt: iso(rec.createdAt),
-      openBy: iso(rec.openBy),
-      sessionStartedAt: iso(rec.sessionStartedAt),
-      sessionEndsAt: iso(rec.sessionEndsAt),
+      endsAt: iso(rec.endsAt),
+      openedAt: iso(rec.openedAt),
       endedAt: rec.state === 'ended' ? iso(rec.endedAt) : null,
       codesUsed: rec.codesUsed,
       maxCodes: rec.maxCodes,

@@ -13,7 +13,7 @@
   import type { Session } from '../lib/session.ts';
 
   let { session }: { session: Session } = $props();
-  let openWithin = $state(900);
+  let validSeconds = $state(900);
   let codes = $state(1);
   let closeOnDrop = $state(false);
   let capped = $state(false);
@@ -41,10 +41,10 @@
   async function submit(e: SubmitEvent) {
     e.preventDefault();
     error = '';
-    const policy: SharePolicy = { openWithin, sessionSeconds: codes * 60, maxCodes: codes, closeOnDrop: codes > 1 && closeOnDrop,
+    const policy: SharePolicy = { validSeconds, maxCodes: codes, closeOnDrop: codes > 1 && closeOnDrop,
       capCents: capped ? capCents : null, restoreLimit: capped && restoreLimit };
     if (capped && (!capCents || capCents > MAX_PER_DAY)) { error = '请输入有效的累计消费上限，最多保留两位小数'; return; }
-    if (Date.now() + (policy.openWithin + policy.sessionSeconds) * 1000 > session.expiresAt) {
+    if (Date.now() + policy.validSeconds * 1000 > session.expiresAt) {
       error = '你的凭证将在分享结束前到期，请先在设置中更换链接或有效期';
       return;
     }
@@ -91,23 +91,23 @@
     <p class="label" id="withinLabel">链接有效时间</p>
     <div class="choices" role="radiogroup" aria-labelledby="withinLabel">
       {#each [[300, '5 分钟'], [900, '15 分钟'], [1800, '30 分钟'], [3600, '1 小时']] as const as [value, label] (value)}
-        <label><input type="radio" name="within" {value} bind:group={openWithin}><span>{label}</span></label>
+        <label><input type="radio" name="within" {value} bind:group={validSeconds}><span>{label}</span></label>
       {/each}
     </div>
     <p class="hint">
-      对方需在 {openWithin / 60} 分钟内点击显示，{codes === 1 ? '仅可显示 1 个付款码。' : `此后约 ${codes} 分钟内最多显示 ${codes} 个付款码。`}
+      对方可在有效时间内随时获取付款码，{codes === 1 ? '仅限 1 个' : `最多 ${codes} 个`}。每个付款码显示后约 1 分钟内有效。
     </p>
     <details class="more">
       <summary>更多选项</summary>
       <div class="switch-row">
-        <label for="codes">付款码数量<small>每个付款码的有效时间约为 1 分钟，数量大于 1 时自动更新</small></label>
+        <label for="codes">付款码数量<small>对方每次付款需要一个付款码，点击按钮后才会显示新的付款码</small></label>
         <select id="codes" bind:value={codes}>
           {#each [1, 2, 3, 5, 10] as n (n)}<option value={n}>{n}</option>{/each}
         </select>
       </div>
       {#if codes > 1}
         <div class="switch-row">
-          <label for="closeOnDrop">对方付款后停止更新付款码<small>适用于仅需付款一次的情况。如需多次付款，例如分别购买餐食和饮料，请保持关闭</small></label>
+          <label for="closeOnDrop">对方付款后不再提供新的付款码<small>适用于仅需付款一次的情况。如需多次付款，例如分别购买餐食和饮料，请保持关闭</small></label>
           <span class="switch"><input id="closeOnDrop" type="checkbox" bind:checked={closeOnDrop}><span></span></span>
         </div>
       {/if}
@@ -125,9 +125,9 @@
         此上限适用于全部付款的总和，而非单个付款码。例如，对方需要购买 25 元的餐食和 10 元的饮料，请填写 35。
       </p>
       <div class="switch-row">
-        <label for="restoreLimit">分享结束后恢复原限额<small>{restoreLimit
-          ? '最后一个付款码过期后自动恢复，最多尝试 3 次。如未成功，可在“付款码限额”中手动恢复'
-          : '分享结束后限额不会自动恢复，需在“付款码限额”中手动恢复'}</small></label>
+        <label for="restoreLimit">付款码过期后恢复原限额<small>{restoreLimit
+          ? '每个付款码过期后自动恢复，最多尝试 3 次。如未成功，可在“付款码限额”中手动恢复'
+          : '付款码过期后限额不会自动恢复，需在“付款码限额”中手动恢复'}</small></label>
         <span class="switch"><input id="restoreLimit" type="checkbox" bind:checked={restoreLimit}><span></span></span>
       </div>
     {/if}

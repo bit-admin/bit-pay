@@ -29,7 +29,7 @@ test('创建：重复 ID 返回 409；字段严格校验', async () => {
   const bad = [
     { ...s.body, link: LINK }, { ...s.body, openid: OPENID }, { ...s.body, id: 'x' }, { ...s.body, iv: 'x' },
     { ...s.body, ct: 'a'.repeat(561) }, { ...s.body, manageHash: '' }, { ...s.body, policy: null }, null, [], 'x',
-    ...[{ openWithin: 299 }, { openWithin: 86401 }, { sessionSeconds: 59 }, { sessionSeconds: 601 }, { maxCodes: 0 },
+    ...[{ validSeconds: 299 }, { validSeconds: 86401 }, { sessionSeconds: 60 }, { maxCodes: 0 },
       { maxCodes: 11 }, { maxCodes: 1.5 }, { maxCodes: '3' }, { closeOnDrop: 1 }, { capCents: 0 }, { capCents: 1.5 }, { capCents: '1' }, { capCents: 1000001 }, { restoreLimit: true }, { restoreLimit: 1 }, { extra: 1 }]
       .map((c) => ({ ...s.body, policy: { ...POLICY, ...c } })),
   ];
@@ -47,10 +47,10 @@ test('只接受小体积 JSON 的 POST', async () => {
 test('打开：只返回约定字段，不含 openid、余额、code、密文', async () => {
   const s = await setup();
   const r = await s.open();
-  assert.deepEqual(Object.keys(r.data).sort(), ['capCents', 'codesLeft', 'fetchedAt', 'ok', 'qr', 'refreshAfter', 'sessionEndsAt']);
+  assert.deepEqual(Object.keys(r.data).sort(), ['capCents', 'codesLeft', 'endsAt', 'fetchedAt', 'ok', 'qr']);
   assert.equal(r.data.qr, `data:image/png;base64,${QR}`);
   assert.equal(r.data.codesLeft, 2);
-  assert.match(r.headers.get('Set-Cookie')!, /^__Host-bp-.{8}=.{22}; Max-Age=180; Path=\/; Secure; HttpOnly; SameSite=Strict$/);
+  assert.match(r.headers.get('Set-Cookie')!, /^__Host-bp-.{8}=.{22}; Max-Age=900; Path=\/; Secure; HttpOnly; SameSite=Strict$/);
 
   s.school.fail = true;
   const failed = await s.open(r.cookie);
@@ -75,15 +75,19 @@ test('未按时打开 → 过期（不依赖闹钟）', async () => {
   assert.equal((await s.status()).data.endReason, 'expired');
 });
 
-test('会话到期', async () => {
+test('有效时间内随时可以取下一个码；打开不会缩短或延长有效时间', async () => {
   const s = await setup();
-  const { cookie } = await s.open();
-  clock.advance(180);
-  expectError(await s.open(cookie), 410, 'SHARE_ENDED');
+  const { cookie, data } = await s.open();
+  clock.advance(800);
+  const next = await s.open(cookie);
+  assert.equal(next.status, 200);
+  assert.equal(next.data.endsAt, data.endsAt);
+  clock.advance(100);
+  expectError(await s.open(cookie), 410, 'SHARE_EXPIRED');
 });
 
 test('默认预设 1 个码：返回后立即结束，同一浏览器也不能再取', async () => {
-  const s = await setup({ policy: { maxCodes: 1, sessionSeconds: 60 } });
+  const s = await setup({ policy: { maxCodes: 1 } });
   const r = await s.open();
   assert.equal(r.status, 200);
   assert.equal(r.data.codesLeft, 0);
@@ -143,7 +147,7 @@ test('状态响应不含密文或余额', async () => {
   const s = await setup();
   await s.open();
   const { data } = await s.status();
-  assert.deepEqual(Object.keys(data).sort(), ['capCents', 'codesUsed', 'createdAt', 'endReason', 'endedAt', 'limitState', 'maxCodes', 'ok', 'openBy', 'restoreLimit', 'sessionEndsAt', 'sessionStartedAt', 'state']);
+  assert.deepEqual(Object.keys(data).sort(), ['capCents', 'codesUsed', 'createdAt', 'endReason', 'endedAt', 'endsAt', 'limitState', 'maxCodes', 'ok', 'openedAt', 'restoreLimit', 'state']);
   assert.equal(data.state, 'active');
 });
 
@@ -159,9 +163,9 @@ test('请求学校期间被停止或到期：不返回二维码', async () => {
 
   s = await setup();
   const { cookie } = await s.open();
-  clock.advance(175);
+  clock.advance(895);
   s.school.hook = async () => clock.advance(10);
-  expectError(await s.open(cookie), 410, 'SHARE_ENDED');
+  expectError(await s.open(cookie), 410, 'SHARE_EXPIRED');
 });
 
 test('同时首次打开：只有一个成功', async () => {
@@ -275,10 +279,10 @@ test('总时限 20 秒短于占用时长 30 秒：后续请求只能用剩余时
 });
 
 test('结束时立即删除敏感数据；24 小时后由闹钟清空全部', async () => {
-  for (const finish of [(s: Setup) => s.revoke(), async () => clock.advance(180), async (s: Setup) => { s.school.balance = '1.00'; await s.open(s.cookie); }]) {
+  for (const finish of [(s: Setup) => s.revoke(), async () => clock.advance(900), async (s: Setup) => { s.school.balance = '1.00'; await s.open(s.cookie); }]) {
     const s: Setup = await setup();
     s.cookie = (await s.open()).cookie;
-    assert.equal(s.storage().alarmAt, s.rec().sessionEndsAt);
+    assert.equal(s.storage().alarmAt, s.rec().endsAt);
     await finish(s);
     await s.env.SHARES.fireAlarm(s.id);
     const rec = s.rec();

@@ -14,7 +14,7 @@ export const BIND_PAGE = '<title>校园卡绑定</title>';
 export const CODE = 'deadbeefdeadbeefdeadbeefdeadbeef';
 export const QR = 'iVBORw0KGgoFAKE';
 export const SECRET = Uint8Array.from({ length: 16 }, (_, i) => i);
-export const POLICY = { openWithin: 900, sessionSeconds: 180, maxCodes: 3, closeOnDrop: true, capCents: null as number | null, restoreLimit: false };
+export const POLICY = { validSeconds: 900, maxCodes: 3, closeOnDrop: true, capCents: null as number | null, restoreLimit: false };
 
 export { b64u, unb64u, deriveShare, sha256 };
 

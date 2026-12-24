@@ -4,13 +4,13 @@
 import { b64u, type Bytes, hkdf, randomBytes, unb64u, utf8 } from './encoding.ts';
 
 export interface SharePolicy {
-  openWithin: number;
-  sessionSeconds: number;
+  /** 链接有效时间（秒），从创建时算起；对方可在此期间随时获取付款码 */
+  validSeconds: number;
   maxCodes: number;
   closeOnDrop: boolean;
   /** 对方总共最多能花多少（分）；null 表示不调整限额 */
   capCents: number | null;
-  /** 分享结束后恢复原来的限额 */
+  /** 每个付款码过期后恢复原来的限额 */
   restoreLimit: boolean;
 }
 
@@ -19,7 +19,7 @@ export interface Encrypted {
   ct: string;
 }
 
-export const POLICY_RANGES = { openWithin: [300, 86400], sessionSeconds: [60, 600], maxCodes: [1, 10] } as const;
+export const POLICY_RANGES = { validSeconds: [300, 86400], maxCodes: [1, 10] } as const;
 
 export async function deriveShare(secret: Bytes): Promise<{ id: string; key: CryptoKey }> {
   const base = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveBits', 'deriveKey']);
@@ -31,7 +31,7 @@ export async function deriveShare(secret: Bytes): Promise<{ id: string; key: Cry
 
 // 把分享规则一并认证：规则被改动后解密会失败
 const shareAad = (id: string, p: SharePolicy) => utf8(
-  ['bit-pay-share-v2', id, p.openWithin, p.sessionSeconds, p.maxCodes, p.closeOnDrop ? 1 : 0,
+  ['bit-pay-share-v3', id, p.validSeconds, p.maxCodes, p.closeOnDrop ? 1 : 0,
     p.capCents ?? 'none', p.restoreLimit ? 1 : 0].join('|'));
 
 /** 加密的内容是 Worker 签发的凭证（见 src/worker/credential.ts），不是 openid 本身 */

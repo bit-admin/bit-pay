@@ -29,7 +29,7 @@ test('加解密往返；错误密钥、改动密文、改动规则都会失败',
   ct[0]! ^= 1;
   await assert.rejects(decryptCredential({ ...rec, ct: b64u(ct) }, POLICY, id, key));
 
-  for (const change of [{ openWithin: 901 }, { sessionSeconds: 181 }, { maxCodes: 10 }, { closeOnDrop: false }, { capCents: 1 }, { restoreLimit: true }]) {
+  for (const change of [{ validSeconds: 901 }, { maxCodes: 10 }, { closeOnDrop: false }, { capCents: 1 }, { restoreLimit: true }]) {
     await assert.rejects(decryptCredential(rec, { ...POLICY, ...change }, id, key));
   }
 });

@@ -20,26 +20,32 @@
   let busy = $state(false);
   let now = $state(Date.now());
   let clearAt = $state(0);
-  let nextAt = $state(0);
   let endAt = $state(0);
   let codesLeft = $state(0);
   let capCents = $state<number | null>(null);
   let period = $state(1);
+  let received = $state(false);
   let ticker: ReturnType<typeof setInterval> | undefined;
   let release: (() => void) | undefined;
 
   const seconds = (until: number) => Math.max(0, Math.ceil((until - now) / 1000));
-  const left = $derived(seconds(nextAt || clearAt));
+  const left = $derived(seconds(clearAt));
   const remaining = $derived(seconds(endAt));
+  const more = $derived(codesLeft > 0 && remaining > 0);
+
+  /** 清除二维码，并允许屏幕熄灭 */
+  function clearCode() {
+    release?.();
+    release = undefined;
+    qr = '';
+    clearAt = 0;
+  }
 
   /** 结束：清除二维码并停止一切计时 */
   function finish(text: string) {
     clearInterval(ticker);
     ticker = undefined;
-    release?.();
-    release = undefined;
-    qr = '';
-    clearAt = nextAt = 0;
+    clearCode();
     phase = 'ended';
     error = text;
   }
@@ -47,27 +53,26 @@
   async function load() {
     if (busy) return;
     busy = true;
-    nextAt = 0;
     error = '';
     phase = 'open';
-    release ??= keepAwake();
     try {
-      const d = await call<{ qr: string; fetchedAt: string; refreshAfter: number; sessionEndsAt: string; codesLeft: number; capCents: number | null }>(
+      const d = await call<{ qr: string; fetchedAt: string; endsAt: string; codesLeft: number; capCents: number | null }>(
         '/api/share/open', { secret });
       // 只用服务器时间之差，不受手机时钟误差影响
       now = Date.now();
-      endAt = now + (Date.parse(d.sessionEndsAt) - Date.parse(d.fetchedAt));
-      clearAt = Math.min(endAt, now + QR_LIFETIME_MS);
+      endAt = now + (Date.parse(d.endsAt) - Date.parse(d.fetchedAt));
+      clearAt = now + QR_LIFETIME_MS; // 有效时间结束前取到的码，仍可使用到它自己过期
       codesLeft = d.codesLeft;
       capCents = d.capCents;
-      const next = now + d.refreshAfter * 1000;
-      nextAt = codesLeft > 0 && next < endAt ? next : 0;
-      period = ((nextAt || clearAt) - now) / 1000;
+      period = QR_LIFETIME_MS / 1000;
       qr = d.qr;
+      received = true;
+      release ??= keepAwake();
       ticker ??= setInterval(tick, 500);
     } catch (err) {
       const failure = asFailure(err);
       if (RETRYABLE.includes(failure.code)) error = failure.message;
+      else if (qr) { codesLeft = 0; error = failure.message; } // 当前的付款码仍可使用到过期
       else finish(failure.message);
     } finally {
       busy = false;
@@ -77,10 +82,9 @@
   function tick() {
     if (!ticker) return;
     now = Date.now();
-    if (clearAt && now >= clearAt) { qr = ''; clearAt = 0; }
-    if (busy) return;
-    if (now >= endAt || (!clearAt && codesLeft === 0)) finish('本次分享已结束，付款码已清除');
-    else if (nextAt && now >= nextAt && !document.hidden) load();
+    if (clearAt && now >= clearAt) clearCode();
+    if (busy || clearAt || more) return;
+    finish(codesLeft > 0 ? '链接已过期，本次分享已结束' : error || '付款码已全部显示，本次分享已结束');
   }
 
   onMount(() => { document.addEventListener('visibilitychange', tick); });
@@ -96,19 +100,18 @@
     </section>
   {:else if phase === 'open' && (qr || busy)}
     <QrPanel {qr} loading={busy} progress={left / period}>
-      <p class="meta">{busy ? '正在获取…' : nextAt ? `${left} 秒后更新付款码` : `请在 ${left} 秒内付款`}</p>
+      <p class="meta">{busy ? '正在获取…' : `请在 ${left} 秒内付款`}</p>
       {#if qr && capCents !== null}<p class="meta">对方设置的累计消费上限为 {yuan(capCents)} 元</p>{/if}
-      {#if qr}
-        <p class="meta">
-          {codesLeft > 0
-            ? `分享剩余 ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')} · 还可显示 ${codesLeft} 个付款码`
-            : '这是最后一个付款码'}
-        </p>
-      {/if}
+      {#if qr && !more}<p class="meta">这是最后一个付款码</p>{/if}
     </QrPanel>
+  {:else if phase === 'open' && received}
+    <section class="card"><p class="desc no-margin">付款码已过期。如需再次付款，请到达收银台后获取新的付款码。</p></section>
   {/if}
   <Alert text={error} />
-  {#if phase === 'open' && error}
+  {#if phase === 'open' && received && more}
+    <button class={['btn', qr && 'btn-secondary']} type="button" disabled={busy} onclick={load}>显示新的付款码</button>
+    <p class="meta center">还可显示 {codesLeft} 个 · 链接剩余有效时间 {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}</p>
+  {:else if phase === 'open' && !received && error}
     <button class="btn btn-secondary" type="button" onclick={load}>重试</button>
   {/if}
 </main>
