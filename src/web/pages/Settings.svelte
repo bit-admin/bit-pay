@@ -1,8 +1,8 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
+  import InstallCard from '../components/InstallCard.svelte';
   import ShortcutCard from '../components/ShortcutCard.svelte';
   import { app } from '../lib/app.svelte.ts';
-  import { isApple } from '../lib/device.ts';
   import type { Session } from '../lib/session.ts';
 
   let { session }: { session: Session } = $props();
@@ -37,12 +37,6 @@
   <Icon name="next" />
 </button>
 
-{#if isApple && app.saved}
-  <div class="card">
-    <p class="card-title">添加到主屏幕</p>
-    <p class="hint">Safari 可能会清除超过 7 天未访问的网站数据。在 iPhone 或 iPad 上，通过“分享 → 添加到主屏幕”可以避免此问题。首次从主屏幕打开时，需要重新粘贴链接。</p>
-  </div>
-{/if}
-
+<InstallCard hint="像普通应用一样打开付款码" />
 <ShortcutCard />
 <p class="note"><Icon name="shield" small /><span>清除凭证仅影响当前设备。如果链接已泄露，清除凭证无法阻止他人继续使用该链接。</span></p>

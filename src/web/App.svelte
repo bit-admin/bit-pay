@@ -4,6 +4,7 @@
   import { app, type Route } from './lib/app.svelte.ts';
   import Bills from './pages/Bills.svelte';
   import CreateShare from './pages/CreateShare.svelte';
+  import InstallPage from './pages/InstallPage.svelte';
   import LimitsPage from './pages/LimitsPage.svelte';
   import Onboarding from './pages/Onboarding.svelte';
   import Pay from './pages/Pay.svelte';
@@ -27,7 +28,9 @@
 
 <Sprite />
 <main class={{ 'with-tabs': tabs }}>
-  {#if !app.session || app.route === '/link'}
+  {#if app.route === '/install'}
+    <InstallPage />
+  {:else if !app.session || app.route === '/link'}
     <Onboarding />
   {:else if app.route === '/bills'}
     <Bills session={app.session} />

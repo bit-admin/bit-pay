@@ -78,6 +78,16 @@ test('页面：严格 CSP，没有内联脚本、样式、第三方资源或原�
   for (const f of files) assert.doesNotMatch(read(f), /\{@html|innerHTML|\sstyle="/, f);
 });
 
+test('应用清单：满足 Chrome 的安装条件，图标尺寸与声明一致', () => {
+  const m = JSON.parse(read('public/manifest.webmanifest'));
+  assert.ok(m.name && m.start_url === '/' && m.display === 'standalone');
+  for (const icon of m.icons) {
+    const png = readFileSync(`${root}public${icon.src}`);
+    assert.equal(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`, icon.sizes);
+  }
+  assert.ok(['192x192', '512x512'].every((s) => m.icons.some((i: any) => i.sizes === s && !i.purpose)));
+});
+
 test('分享页面不载入保存的凭证', () => {
   for (const f of ['src/web/pages/OpenShare.svelte', 'src/web/pages/ManageShare.svelte', 'src/web/components/ShareStatus.svelte']) {
     assert.doesNotMatch(read(f), /app\.svelte|session\.ts|shares\.ts|localStorage/);

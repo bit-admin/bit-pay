@@ -6,9 +6,11 @@
   import Alert from '../components/Alert.svelte';
   import Brand from '../components/Brand.svelte';
   import Icon from '../components/Icon.svelte';
+  import InstallCard from '../components/InstallCard.svelte';
   import ShortcutCard from '../components/ShortcutCard.svelte';
   import { asFailure, call } from '../lib/api.ts';
   import { app } from '../lib/app.svelte.ts';
+  import { install, isIos } from '../lib/install.svelte.ts';
 
   const replacing = app.session !== null;
   let link = $state('');
@@ -73,6 +75,8 @@
 {:else}
   <Brand title="BIT 付款码" />
   {#if app.notice}<div class="card"><Alert text={app.notice} /></div>{/if}
+  <!-- 主屏幕应用与 Safari 的数据相互独立，先添加可以少粘贴一次链接 -->
+  {#if isIos && !install.installed}<InstallCard hint="建议先添加，再从主屏幕打开并粘贴链接" />{/if}
 {/if}
 
 <div class="card">

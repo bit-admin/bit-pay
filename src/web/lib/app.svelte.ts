@@ -2,8 +2,8 @@
 import { clearSession, loadSession, removeLegacyLink, saveSession, type Session } from './session.ts';
 import { loadShares, saveShares, type SavedShare } from './shares.ts';
 
-export type Route = '/' | '/bills' | '/settings' | '/share' | '/share/new' | '/link' | '/limits';
-const ROUTES: readonly string[] = ['/', '/bills', '/settings', '/share', '/share/new', '/link', '/limits'];
+export type Route = '/' | '/bills' | '/settings' | '/share' | '/share/new' | '/link' | '/limits' | '/install';
+const ROUTES: readonly string[] = ['/', '/bills', '/settings', '/share', '/share/new', '/link', '/limits', '/install'];
 
 // 浏览器禁止存储时，访问 localStorage 本身就会抛出异常
 const store = (): Storage | null => {
@@ -31,6 +31,12 @@ class AppState {
       if (expired) this.notice = '保存的凭证已到期，请重新粘贴一卡通链接';
     }
     this.readRoute();
+    // 主屏幕应用可能几天都不重新载入；回到付款码页面时更新到最新版本。未保存凭证时不能重新载入
+    const loadedAt = Date.now();
+    document.addEventListener('visibilitychange', () => {
+      const stale = Date.now() - loadedAt > 12 * 3600 * 1000;
+      if (stale && !document.hidden && navigator.onLine && this.saved && this.route === '/') location.reload();
+    });
     addEventListener('popstate', () => { this.depth = Math.max(0, this.depth - 1); this.readRoute(); });
   }
 
@@ -57,6 +63,7 @@ class AppState {
     const s = store();
     if (s) clearSession(s);
     this.saved = Boolean(save && s && saveSession(s, session));
+    if (this.saved) navigator.storage?.persist?.().catch(() => {}); // 请浏览器不要自动清除；拒绝也不影响使用
     if (s) saveShares(s, this.saved ? this.shares : []);
     this.session = session;
     this.notice = '';
