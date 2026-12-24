@@ -4,8 +4,8 @@ import { createHash } from 'node:crypto';
 import { worker, internals, ORIGIN, OPENID, LINK, CODE, POLICY, SECRET, FakeShares, mockSchool, post, deriveShare } from './helpers.mjs';
 
 // 不含分享功能的首页内容。以后有意修改首页时，需要同步更新这两个值
-const HOME_SHA256 = '54cadcfb7a18f0159760049c6ad8a3eb83d01f13f0df9af34866300a1bfe3a13';
-const HOME_WITH_KEY_SHA256 = '85fecfca765d1c9c9927ebc7d61da6a6fc54dcfc7343948968c5656eb7c3cbc6';
+const HOME_SHA256 = '9dfdf07af8fb7bbfad5a141e286837fa8bfb9d6ed1b96ef347d990b403be2a97';
+const HOME_WITH_KEY_SHA256 = '2c72fdf70f17cb1cfa0a1239a5e0b05a8cf477e7d33e478be4aabd64aace1761';
 
 const get = (path, env) => worker.fetch(new Request(ORIGIN + path), env);
 const hash = (s) => createHash('sha256').update(s).digest('hex');

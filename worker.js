@@ -946,9 +946,12 @@ const BASE_CSS = `
 
   .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px;
                 margin-top: 18px; font-size: 15px; }
+  .switch-row label { flex: 1; cursor: pointer; }
   .switch-row small { display: block; font-size: 12px; color: var(--sub); }
   .switch { position: relative; width: 51px; height: 31px; flex: none; }
-  .switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+  /* 复选框不会被 inset 拉伸，必须写明宽高；四周多出的部分盖住与文字的间隙，方便手指点按 */
+  .switch input { position: absolute; top: -8px; left: -12px; width: calc(100% + 12px); height: calc(100% + 16px);
+                  opacity: 0; margin: 0; cursor: pointer; }
   .switch span { position: absolute; inset: 0; border-radius: 31px; background: var(--line);
                  transition: background .2s; pointer-events: none; }
   .switch span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px;
