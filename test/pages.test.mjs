@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { worker, internals, ORIGIN, OPENID, LINK, CODE, POLICY, SECRET, FakeShares, mockSchool, post, deriveShare } from './helpers.mjs';
 
-// 加入分享功能之前的首页内容。以后有意修改首页时，需要同步更新这两个值
-const HOME_SHA256 = 'cfd8f42a415d9031f42d395cbd732e0cc1da97241401c7743a2d227aa7e38bc0';
-const HOME_WITH_KEY_SHA256 = '0b712effb132eb40dba66aa98be36fa55ca1e041e3d8cbd8cc5de390ca1ea2db';
+// 不含分享功能的首页内容。以后有意修改首页时，需要同步更新这两个值
+const HOME_SHA256 = 'f6bb246bbfcf893ef10b374bb3572b1f681181563f3dec67f495f2750e6099a3';
+const HOME_WITH_KEY_SHA256 = 'e09482de94019818aa69ee5e75afab2f37652e62de2d195229df2251de5bb1e6';
 
 const get = (path, env) => worker.fetch(new Request(ORIGIN + path), env);
 const hash = (s) => createHash('sha256').update(s).digest('hex');
 const scripts = (html) => [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
 
-test('没有 SHARES：首页逐字节不变', async () => {
+test('没有 SHARES：首页与预期逐字节一致', async () => {
   assert.equal(hash(await (await get('/', undefined)).text()), HOME_SHA256);
   assert.equal(hash(await (await get('/', { ACCESS_KEY: 'k' })).text()), HOME_WITH_KEY_SHA256);
 });

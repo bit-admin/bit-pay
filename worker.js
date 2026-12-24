@@ -50,6 +50,7 @@ const OPENID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const MAX_LINK_LENGTH = 2048;
 const UPSTREAM_TIMEOUT_MS = 10000;
 const REFRESH_SECONDS = 55;
+const SHORTCUT_URL = 'https://www.icloud.com/shortcuts/103bf347daec4fa09719ea703a499b31';
 
 class ApiError extends Error {
   constructor(status, code, message) {
@@ -959,6 +960,12 @@ const BASE_CSS = `
   .note { display: flex; gap: 10px; font-size: 13px; color: var(--sub); padding: 0 4px; }
   .note .ic { color: var(--accent); margin-top: 1px; }
 
+  .link-card { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+               color: var(--text); text-decoration: none; font-size: 15px; padding: 16px 20px; }
+  .link-card small { display: block; font-size: 12px; color: var(--sub); }
+  .link-card .ic { color: var(--faint); }
+  .link-card:active { filter: brightness(.95); }
+
   /* 付款码视图 */
   .bar { display: flex; align-items: center; justify-content: space-between; margin: 0 0 16px; }
   .icon-btn { border: 0; background: var(--card); color: var(--text); width: 40px; height: 40px;
@@ -1006,6 +1013,7 @@ const ICONS = `
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.4 10.4 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.2M6.6 6.6A17.4 17.4 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
   <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><path d="M12 16.5h.01"/></symbol>
@@ -1077,6 +1085,11 @@ ${ICONS}${share ? SHARE_ICONS : ''}
       <p class="hint error" id="formError" hidden></p>
       <button class="btn" id="go" type="submit" style="margin-top:20px">显示付款码</button>${share ? SHARE_BUTTON : ''}
     </form>
+
+    <a class="card link-card" href="${SHORTCUT_URL}" target="_blank" rel="noopener noreferrer">
+      <span>获取 Apple 快捷指令<small>iPhone 用户推荐：可设置轻点手机背面出码，无需打开网页</small></span>
+      ${icon('next')}
+    </a>
 
     <p class="note">${icon('shield', 'ic ic-sm')}<span>链接相当于你的一卡通凭证，任何人拿到都能使用你的余额。请勿分享，并且只在你信任的部署上使用。</span></p>
   </section>
