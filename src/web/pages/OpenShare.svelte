@@ -6,10 +6,11 @@
   import QrPanel from '../components/QrPanel.svelte';
   import Sprite from '../components/Sprite.svelte';
   import { asFailure, call } from '../lib/api.ts';
+  import { yuan } from '../lib/money.ts';
   import { keepAwake } from '../lib/device.ts';
 
   const QR_LIFETIME_MS = 60000;
-  const RETRYABLE = ['SHARE_BUSY', 'SHARE_UPSTREAM_ERROR', 'INTERNAL_ERROR', 'NETWORK'];
+  const RETRYABLE = ['SHARE_BUSY', 'SHARE_LIMIT_BUSY', 'SHARE_UPSTREAM_ERROR', 'INTERNAL_ERROR', 'NETWORK'];
   const secret = location.hash.slice(1);
   const complete = /^[A-Za-z0-9_-]{22}$/.test(secret);
 
@@ -22,6 +23,7 @@
   let nextAt = $state(0);
   let endAt = $state(0);
   let codesLeft = $state(0);
+  let capCents = $state<number | null>(null);
   let period = $state(1);
   let ticker: ReturnType<typeof setInterval> | undefined;
   let release: (() => void) | undefined;
@@ -50,13 +52,14 @@
     phase = 'open';
     release ??= keepAwake();
     try {
-      const d = await call<{ qr: string; fetchedAt: string; refreshAfter: number; sessionEndsAt: string; codesLeft: number }>(
+      const d = await call<{ qr: string; fetchedAt: string; refreshAfter: number; sessionEndsAt: string; codesLeft: number; capCents: number | null }>(
         '/api/share/open', { secret });
       // 只用服务器时间之差，不受手机时钟误差影响
       now = Date.now();
       endAt = now + (Date.parse(d.sessionEndsAt) - Date.parse(d.fetchedAt));
       clearAt = Math.min(endAt, now + QR_LIFETIME_MS);
       codesLeft = d.codesLeft;
+      capCents = d.capCents;
       const next = now + d.refreshAfter * 1000;
       nextAt = codesLeft > 0 && next < endAt ? next : 0;
       period = ((nextAt || clearAt) - now) / 1000;
@@ -94,6 +97,7 @@
   {:else if phase === 'open' && (qr || busy)}
     <QrPanel {qr} loading={busy} progress={left / period}>
       <p class="meta">{busy ? '正在获取…' : nextAt ? `${left} 秒后换新码` : `请在 ${left} 秒内付款`}</p>
+      {#if qr && capCents !== null}<p class="meta">对方设置了限额：总共最多可付 ¥{yuan(capCents)}</p>{/if}
       {#if qr}
         <p class="meta">
           {codesLeft > 0

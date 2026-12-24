@@ -1,39 +1,49 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { b64u, randomBytes, sha256 } from '../../shared/encoding.ts';
-  import type { Limits } from '../../shared/limits.ts';
+  import { MAX_PER_DAY } from '../../shared/limits.ts';
   import { encryptCredential, type SharePolicy } from '../../shared/share.ts';
   import Alert from '../components/Alert.svelte';
   import CopyField from '../components/CopyField.svelte';
   import Icon from '../components/Icon.svelte';
   import { asFailure, call, needsNewLink } from '../lib/api.ts';
   import { app } from '../lib/app.svelte.ts';
-  import { yuan } from '../lib/money.ts';
+  import { fetchLimitInfo, left, type LimitInfo } from '../lib/limits.ts';
+  import { parseYuan, yuan } from '../lib/money.ts';
   import type { Session } from '../lib/session.ts';
 
   let { session }: { session: Session } = $props();
   let openWithin = $state(900);
   let codes = $state(1);
   let closeOnDrop = $state(false);
+  let capped = $state(false);
+  let cap = $state('30');
+  let restoreLimit = $state(false);
   let busy = $state(false);
   let error = $state('');
   let result = $state<{ share: string; manage: string } | null>(null);
 
-  let limits = $state<Limits | null>(null);
-  const warning = $derived(limits
+  let limits = $state<LimitInfo | null>(null);
+  const capCents = $derived(parseYuan(cap));
+  const remaining = $derived(limits && left(limits));
+  const warning = $derived(capped
+    ? '你自己在分享期间用付款码付款，也会占用这个金额。请只分享给你信任的人。'
+    : limits
     ? `对方在有效期内可以用你的余额付款，单次最多 ¥${yuan(limits.perPayment)}，每天合计最多 ¥${yuan(limits.perDay)}（你的付款码限额）。请只分享给你信任的人。`
     : '对方在有效期内可以用你的余额付款，金额只受你的付款码限额限制。请只分享给你信任的人。');
 
   onMount(async () => {
     try {
-      limits = await call<Limits & { ok: true }>('/api/limits', { credential: session.credential }, session.accessKey);
+      limits = await fetchLimitInfo(session);
     } catch { /* 读不到限额不影响分享，显示通用的提醒 */ }
   });
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
     error = '';
-    const policy: SharePolicy = { openWithin, sessionSeconds: codes * 60, maxCodes: codes, closeOnDrop: codes > 1 && closeOnDrop };
+    const policy: SharePolicy = { openWithin, sessionSeconds: codes * 60, maxCodes: codes, closeOnDrop: codes > 1 && closeOnDrop,
+      capCents: capped ? capCents : null, restoreLimit: capped && restoreLimit };
+    if (capped && (!capCents || capCents > MAX_PER_DAY)) { error = '请输入对方最多能花的金额，最多两位小数'; return; }
     if (Date.now() + (policy.openWithin + policy.sessionSeconds) * 1000 > session.expiresAt) {
       error = '你的凭证会在分享结束前到期，请先在设置中更换链接或有效期';
       return;
@@ -102,8 +112,26 @@
         </div>
       {/if}
     </details>
+    <div class="switch-row">
+      <label for="capped">限制对方能花的金额<small>对方取码时临时调低你的付款码限额</small></label>
+      <span class="switch"><input id="capped" type="checkbox" bind:checked={capped}><span></span></span>
+    </div>
+    {#if capped}
+      <label class="label" for="cap">对方总共最多能花（元）</label>
+      <div class="field"><input id="cap" type="text" inputmode="decimal" autocomplete="off" bind:value={cap} oninput={() => { error = ''; }}></div>
+      <p class="hint">
+        {#if limits && capCents && capCents > limits.perPayment}你的每次限额是 ¥{yuan(limits.perPayment)}，对方单次不能超过它。{/if}
+        {#if remaining !== null && capCents && capCents > remaining}你今天只剩 ¥{yuan(remaining)} 可付，对方最多只能花这么多。{/if}
+        多个付款码共用这个金额。
+      </p>
+      <div class="switch-row">
+        <label for="restoreLimit">结束后恢复原来的限额<small>{restoreLimit
+          ? '最后一个付款码过期后自动恢复，最多尝试 3 次；没有成功时，可在付款码限额中手动恢复'
+          : '限额会保持调低，直到你在付款码限额中恢复'}</small></label>
+        <span class="switch"><input id="restoreLimit" type="checkbox" bind:checked={restoreLimit}><span></span></span>
+      </div>
+    {/if}
     <Alert text={warning} />
-    <div class="center"><button class="text-btn" type="button" onclick={() => app.go('/limits')}>修改付款码限额</button></div>
     {#if error}<p class="hint error" role="alert">{error}</p>{/if}
     <button class="btn gap-top" type="submit" disabled={busy}>{busy ? '正在创建…' : '创建分享链接'}</button>
   </form>

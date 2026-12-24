@@ -1,5 +1,5 @@
 // 请求学校一卡通服务器。openid 是凭证：不要写进日志或错误信息。
-import { addDays, daysBetween } from '../shared/dates.ts';
+import { addDays, daysBetween, today } from '../shared/dates.ts';
 import type { Limits } from '../shared/limits.ts';
 import { HOST } from '../shared/link.ts';
 import { ApiError } from './errors.ts';
@@ -26,6 +26,18 @@ async function openHome(openid: string, jar: Jar, deadline: number): Promise<{ o
     throw new ApiError(401, 'OPENID_INVALID', '一卡通链接已失效，请重新从钉钉复制');
   }
   return { ok: res.ok, html };
+}
+
+export interface SchoolSession {
+  openid: string;
+  jar: Jar;
+  deadline: number;
+}
+
+export async function openSession(openid: string, deadline = Infinity): Promise<SchoolSession> {
+  const jar: Jar = new Map();
+  await openHome(openid, jar, deadline);
+  return { openid, jar, deadline };
 }
 
 /** 确认 openid 有效，并返回便于用户辨认的信息 */
@@ -104,8 +116,8 @@ async function fetchWithJar(startUrl: string, jar: Jar, deadline: number, maxRed
 }
 
 /** 请求学校的 JSON 接口。会话失效时学校返回重定向，这里一律视为错误 */
-async function fetchJson(url: string, jar: Jar, json?: unknown): Promise<any> {
-  const res = await send(url, jar, Infinity, json);
+async function fetchJson(url: string, jar: Jar, json?: unknown, deadline = Infinity): Promise<any> {
+  const res = await send(url, jar, deadline, json);
   const text = await readText(res);
   let data: any = null;
   try { data = JSON.parse(text); } catch { /* 下面统一处理 */ }
@@ -150,17 +162,30 @@ export interface Transaction {
 
 const MAX_ROWS = 100; // 学校一次最多返回 100 条（最新的），而且不提示
 
+async function queryRows({ openid, jar, deadline }: SchoolSession, beginDate: string, endDate: string): Promise<any[]> {
+  const rows = await fetchJson(
+    `https://${HOST}/selftrade/queryCardSelfTradeList?openid=${encodeURIComponent(openid)}`, jar,
+    { beginDate, endDate, tradeType: '-1', openid, idserialOther: '', chooseZH: '1' }, deadline) ?? [];
+  if (!Array.isArray(rows)) throw new ApiError(502, 'UPSTREAM_ERROR', '学校服务器没有返回有效结果，请稍后再试');
+  return rows;
+}
+
+/** 今天用付款码花了多少（分）。1250 是“虚拟卡被扫支付”；假定实体卡消费不占用付款码的每天限额 */
+export async function spentToday(session: SchoolSession): Promise<number> {
+  const day = today();
+  return (await queryRows(session, day, day)).reduce((sum: number, row) => {
+    const cents = String(row?.txcode) === '1250' ? parseTransaction(row)?.cents ?? 0 : 0;
+    return cents < 0 ? sum - cents : sum;
+  }, 0);
+}
+
 /** 查询流水，按时间从新到旧。调用前须检查日期范围 */
 export async function fetchTransactions(openid: string, from: string, to: string) {
-  const jar: Jar = new Map();
-  await openHome(openid, jar, Infinity);
+  const session = await openSession(openid);
   let complete = true;
 
   const query = async (beginDate: string, endDate: string): Promise<any[]> => {
-    const rows = await fetchJson(
-      `https://${HOST}/selftrade/queryCardSelfTradeList?openid=${encodeURIComponent(openid)}`, jar,
-      { beginDate, endDate, tradeType: '-1', openid, idserialOther: '', chooseZH: '1' }) ?? [];
-    if (!Array.isArray(rows)) throw new ApiError(502, 'UPSTREAM_ERROR', '学校服务器没有返回有效结果，请稍后再试');
+    const rows = await queryRows(session, beginDate, endDate);
     if (rows.length < MAX_ROWS) return rows;
     const days = daysBetween(beginDate, endDate);
     if (days === 0) { complete = false; return rows; }
@@ -189,29 +214,24 @@ function parseTransaction(row: any): Transaction | null {
 
 const badLimits = () => new ApiError(502, 'LIMITS_UNAVAILABLE', '没有读取到付款码限额，请稍后再试');
 
-async function openLimitsPage(openid: string, jar: Jar) {
+async function openLimitsPage({ openid, jar, deadline }: SchoolSession) {
   const res = await fetchWithJar(
-    `https://${HOST}/virtualcard/openQrcodeQuotaModify?openid=${encodeURIComponent(openid)}&displayflag=1&id=73`, jar, Infinity);
+    `https://${HOST}/virtualcard/openQrcodeQuotaModify?openid=${encodeURIComponent(openid)}&displayflag=1&id=73`, jar, deadline);
   const page = parseLimitsHtml(await readText(res));
   if (!res.ok || !page) throw badLimits();
   return page;
 }
 
-export async function fetchLimits(openid: string): Promise<Limits> {
-  const jar: Jar = new Map();
-  await openHome(openid, jar, Infinity);
-  return (await openLimitsPage(openid, jar)).limits;
-}
+export const readLimits = async (session: SchoolSession): Promise<Limits> => (await openLimitsPage(session)).limits;
 
 /** 修改付款码限额，然后重新读取以确认生效。调用前须检查金额 */
-export async function updateLimits(openid: string, next: Limits): Promise<Limits> {
-  const jar: Jar = new Map();
-  await openHome(openid, jar, Infinity);
-  const { idserial } = await openLimitsPage(openid, jar);
+export async function writeLimits(session: SchoolSession, next: Limits): Promise<Limits> {
+  const { openid, jar, deadline } = session;
+  const { idserial } = await openLimitsPage(session);
   await fetchJson(`https://${HOST}/virtualcard/qrcodeQuotaModify?openid=${encodeURIComponent(openid)}`, jar, {
     openid, idserial, maxconsamt: String(next.perPayment), maxconstotalamt: String(next.perDay),
-  });
-  const { limits } = await openLimitsPage(openid, jar);
+  }, deadline);
+  const limits = await readLimits(session);
   if (limits.perPayment !== next.perPayment || limits.perDay !== next.perDay) {
     throw new ApiError(502, 'LIMITS_NOT_APPLIED', '学校没有接受新的限额，请重新读取当前限额');
   }

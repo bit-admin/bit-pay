@@ -15,9 +15,10 @@
   },
   "secrets": { "required": ["SEAL_KEY"] },
   "durable_objects": {
-    "bindings": [{ "name": "SHARES", "class_name": "ShareSession" }]
+    "bindings": [{ "name": "SHARES", "class_name": "ShareSession" }, { "name": "LIMITS", "class_name": "LimitGuard" }]
   },
   "exports": {
-    "ShareSession": { "type": "durable-object", "storage": "sqlite" }
+    "ShareSession": { "type": "durable-object", "storage": "sqlite" },
+    "LimitGuard": { "type": "durable-object", "storage": "sqlite" }
   }
 }

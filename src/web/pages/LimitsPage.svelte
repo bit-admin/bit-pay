@@ -5,11 +5,14 @@
   import Icon from '../components/Icon.svelte';
   import { asFailure, call, needsNewLink } from '../lib/api.ts';
   import { app } from '../lib/app.svelte.ts';
+  import { fetchLimitInfo, left, type LimitInfo } from '../lib/limits.ts';
   import { parseYuan, yuan, yuanInput } from '../lib/money.ts';
   import type { Session } from '../lib/session.ts';
 
   let { session }: { session: Session } = $props();
-  let current = $state<Limits | null>(null);
+  let current = $state<LimitInfo | null>(null);
+  const remaining = $derived(current && left(current));
+  const previous = $derived(current?.previous ?? null);
   let perPayment = $state('');
   let perDay = $state('');
   let busy = $state(false);
@@ -27,7 +30,7 @@
     busy = true;
     error = '';
     try {
-      const d = await call<Limits & { ok: true }>('/api/limits', { credential: session.credential }, session.accessKey);
+      const d = await fetchLimitInfo(session);
       if (!alive) return;
       current = d;
       perPayment = yuanInput(d.perPayment);
@@ -39,10 +42,19 @@
     }
   }
 
-  async function submit(e: SubmitEvent) {
+  function submit(e: SubmitEvent) {
     e.preventDefault();
+    update({ perPayment: parseYuan(perPayment), perDay: parseYuan(perDay) });
+  }
+
+  function restore({ perPayment: a, perDay: b }: Limits) {
+    perPayment = yuanInput(a);
+    perDay = yuanInput(b);
+    update({ perPayment: a, perDay: b });
+  }
+
+  async function update(next: { perPayment: number | null; perDay: number | null }) {
     saved = false;
-    const next = { perPayment: parseYuan(perPayment), perDay: parseYuan(perDay) };
     error = limitError(next.perPayment, next.perDay);
     if (error) return;
     busy = true;
@@ -50,7 +62,7 @@
       const d = await call<Limits & { ok: true }>(
         '/api/limits/update', { credential: session.credential, ...next }, session.accessKey);
       if (!alive) return;
-      current = d;
+      current = { ...d, spentToday: current?.spentToday ?? null, previous: null };
       saved = true;
     } catch (err) {
       if (!alive) return;
@@ -79,7 +91,19 @@
       <div><span>当前每次限额</span><strong>¥{yuan(current.perPayment)}</strong></div>
       <div><span>当前每天限额</span><strong>¥{yuan(current.perDay)}</strong></div>
     </div>
+    {#if current.spentToday !== null}
+      <p class="hint">今天付款码已付 ¥{yuan(current.spentToday)}，还可付 ¥{yuan(remaining ?? 0)}。</p>
+    {/if}
   </div>
+
+  {#if previous?.active}
+    <div class="card"><p class="desc no-margin">限额分享正在进行，限额已临时调低。现在修改限额会让这个分享失效。</p></div>
+  {:else if previous}
+    <div class="card">
+      <p class="desc">分享付款码时调低了限额，之后没有恢复。原来是每次 ¥{yuan(previous.perPayment)}，每天 ¥{yuan(previous.perDay)}。</p>
+      <button class="btn" type="button" disabled={busy} onclick={() => restore(previous)}>恢复原来的限额</button>
+    </div>
+  {/if}
 
   <form class="card" novalidate onsubmit={submit}>
     <label class="label" for="perPayment">新的每次限额（元）</label>
@@ -98,4 +122,4 @@
   <button class="btn btn-secondary" type="button" onclick={load}>重新读取当前限额</button>
 {/if}
 
-<p class="note"><Icon name="shield" small /><span>限额由学校执行，对钉钉里的付款码同样有效，不影响实体卡。分享付款码前调低限额，可以限制对方能花的金额。但限额不能保护已经泄露的一卡通链接：拿到链接的人也可以改回来。</span></p>
+<p class="note"><Icon name="shield" small /><span>限额由学校执行，对钉钉里的付款码同样有效，不影响实体卡。分享付款码时可以设置对方最多能花多少，由本工具临时调低限额。但限额不能保护已经泄露的一卡通链接：拿到链接的人也可以改回来。</span></p>

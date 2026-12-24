@@ -5,6 +5,7 @@
   import Brand from '../components/Brand.svelte';
   import Sprite from '../components/Sprite.svelte';
   import { asFailure, call } from '../lib/api.ts';
+  import { yuan } from '../lib/money.ts';
 
   interface Status {
     state: 'waiting' | 'active' | 'ended';
@@ -16,6 +17,9 @@
     endedAt: string | null;
     codesUsed: number;
     maxCodes: number;
+    capCents: number | null;
+    restoreLimit: boolean;
+    limitState: 'applied' | 'restored' | 'failed' | 'changed' | 'kept' | null;
   }
 
   const POLL_MS = 10000;
@@ -25,12 +29,20 @@
     balance_drop: '已结束：检测到余额减少',
     too_many_failures: '已结束：获取失败次数过多',
   };
+  const LIMIT_STATES = {
+    applied: '已临时调低',
+    restored: '已恢复',
+    failed: '没有恢复成功，请在“设置 → 付款码限额”中恢复',
+    changed: '你修改过限额，没有自动恢复',
+    kept: '保持调低，可在“设置 → 付款码限额”中恢复',
+  };
   const parts = location.hash.slice(1).split('.');
   const complete = parts.length === 2 && parts.every((p) => /^[A-Za-z0-9_-]{22}$/.test(p));
 
   let status = $state<Status | null>(null);
   let error = $state(complete ? '' : '管理链接不完整，请使用创建分享时得到的完整链接');
   let finished = $state(!complete);
+  let ended = $state(false);
   let revoking = $state(false);
   let loading = $state(complete);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -49,7 +61,8 @@
       if (mine !== seq) return;
       status = d;
       error = '';
-      finished = d.state === 'ended';
+      ended = d.state === 'ended';
+      finished = ended && d.limitState !== 'applied'; // 限额恢复之前继续更新
     } catch (err) {
       if (mine !== seq) return;
       const failure = asFailure(err);
@@ -79,6 +92,10 @@
       <dl class="rows">
         <dt>状态</dt><dd>{stateText(status)}</dd>
         <dt>已显示付款码</dt><dd>{status.codesUsed} / {status.maxCodes}</dd>
+        {#if status.capCents !== null}
+          <dt>对方最多能花</dt><dd>¥{yuan(status.capCents)}</dd>
+          {#if status.limitState}<dt>付款码限额</dt><dd>{LIMIT_STATES[status.limitState]}</dd>{/if}
+        {/if}
         <dt>创建时间</dt><dd>{time(status.createdAt)}</dd>
         {#if status.endedAt}
           <dt>结束时间</dt><dd>{time(status.endedAt)}</dd>
@@ -86,7 +103,7 @@
           <dt>有效至</dt><dd>{time(status.sessionEndsAt ?? status.openBy)}</dd>
         {/if}
       </dl>
-      {#if !finished}
+      {#if !ended}
         <button class="btn btn-danger" type="button" disabled={revoking} onclick={() => run('revoke')}>立即停止分享</button>
       {/if}
       <p class="hint">停止后，已经显示的付款码在约一分钟内可能仍然有效。</p>

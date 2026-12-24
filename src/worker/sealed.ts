@@ -39,3 +39,9 @@ export async function openData<T>(secret: string | undefined, purpose: Purpose, 
     return null;
   }
 }
+
+/** 账号对应的 LimitGuard 名称：没有 SEAL_KEY 就无法由 openid 算出，也无法反推 openid */
+export async function accountId(secret: string, openid: string): Promise<string> {
+  const base = await crypto.subtle.importKey('raw', utf8(secret), 'HKDF', false, ['deriveBits']);
+  return b64u(await crypto.subtle.deriveBits(hkdf(`bit-pay/account/${openid}`), base, 128));
+}

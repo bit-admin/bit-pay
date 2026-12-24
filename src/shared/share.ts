@@ -8,6 +8,10 @@ export interface SharePolicy {
   sessionSeconds: number;
   maxCodes: number;
   closeOnDrop: boolean;
+  /** 对方总共最多能花多少（分）；null 表示不调整限额 */
+  capCents: number | null;
+  /** 分享结束后恢复原来的限额 */
+  restoreLimit: boolean;
 }
 
 export interface Encrypted {
@@ -27,7 +31,8 @@ export async function deriveShare(secret: Bytes): Promise<{ id: string; key: Cry
 
 // 把分享规则一并认证：规则被改动后解密会失败
 const shareAad = (id: string, p: SharePolicy) => utf8(
-  ['bit-pay-share-v2', id, p.openWithin, p.sessionSeconds, p.maxCodes, p.closeOnDrop ? 1 : 0].join('|'));
+  ['bit-pay-share-v2', id, p.openWithin, p.sessionSeconds, p.maxCodes, p.closeOnDrop ? 1 : 0,
+    p.capCents ?? 'none', p.restoreLimit ? 1 : 0].join('|'));
 
 /** 加密的内容是 Worker 签发的凭证（见 src/worker/credential.ts），不是 openid 本身 */
 export async function encryptCredential(credential: string, policy: SharePolicy, secret: Bytes): Promise<Encrypted & { id: string }> {

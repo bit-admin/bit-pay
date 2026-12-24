@@ -44,7 +44,7 @@ npm run deploy                           # 测试、检查、构建并部署
 | `keep_vars` | 保留在控制台设置的普通变量；Secret 类型的变量不受部署影响 |
 | `workers_dev` | 关闭 `*.workers.dev` 地址。没有自定义域名、想先试用时可改为 `true` |
 | `observability` | 关闭 Workers 日志 |
-| `durable_objects`、`exports` | 分享功能所需的存储 |
+| `durable_objects`、`exports` | 分享功能和限额分享所需的存储 |
 | `assets` | 构建后的网页文件 |
 | `secrets` | 必须设置的密钥 |
 

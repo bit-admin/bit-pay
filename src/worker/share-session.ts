@@ -21,6 +21,10 @@ interface BaseRecord {
   sessionEndsAt: number | null;
   codesUsed: number;
   maxCodes: number;
+  capCents: number | null;
+  restoreLimit: boolean;
+  /** 调整过限额时，对应的 LimitGuard 名称；不是凭证 */
+  guardId: string | null;
 }
 
 interface LiveRecord extends BaseRecord {
@@ -138,6 +142,9 @@ export class ShareSession {
       sessionEndsAt: rec.sessionEndsAt,
       codesUsed: rec.codesUsed,
       maxCodes: rec.maxCodes,
+      capCents: rec.capCents,
+      restoreLimit: rec.restoreLimit,
+      guardId: rec.guardId,
     });
   }
 
@@ -158,6 +165,9 @@ export class ShareSession {
       sessionHash: null,
       firstCents: null,
       maxCodes: policy.maxCodes,
+      capCents: policy.capCents,
+      restoreLimit: policy.restoreLimit,
+      guardId: null,
       codesUsed: 0,
       attempts: 0,
       lease: null,
@@ -182,7 +192,7 @@ export class ShareSession {
     return { rid: lease.rid, iv: rec.iv, ct: rec.ct, policy: rec.policy };
   }
 
-  commit({ rid, cents }: { rid: string; cents: number | null }, now: number) {
+  commit({ rid, cents, guardId = null }: { rid: string; cents: number | null; guardId?: string | null }, now: number) {
     const rec = this.load(now);
     if (!rec) throw notFound();
     if (rec.state === 'ended') throw endedError(rec); // 取码期间被停止或已到期
@@ -191,7 +201,7 @@ export class ShareSession {
     const dropped = rec.policy.closeOnDrop && cents != null && rec.firstCents != null && cents < rec.firstCents;
     if (dropped) throw endedError(this.end(rec, 'balance_drop', now));
 
-    const next: LiveRecord = { ...rec, state: 'active', codesUsed: rec.codesUsed + 1, sessionHash: rec.sessionHash || rec.lease!.tokenHash, lease: null };
+    const next: LiveRecord = { ...rec, state: 'active', codesUsed: rec.codesUsed + 1, sessionHash: rec.sessionHash || rec.lease!.tokenHash, lease: null, guardId };
     if (next.firstCents == null) next.firstCents = cents;
     if (!next.sessionStartedAt) {
       next.sessionStartedAt = now;
@@ -245,6 +255,9 @@ export class ShareSession {
       endedAt: rec.state === 'ended' ? iso(rec.endedAt) : null,
       codesUsed: rec.codesUsed,
       maxCodes: rec.maxCodes,
+      capCents: rec.capCents,
+      restoreLimit: rec.restoreLimit,
+      guardId: rec.guardId,
     };
   }
 }

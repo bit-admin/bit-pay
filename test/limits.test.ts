@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { limitError } from '../src/shared/limits.ts';
 import { parseYuan, yuanInput } from '../src/web/lib/money.ts';
 import { seal } from '../src/worker/credential.ts';
+import { LimitGuard } from '../src/worker/limit-guard.ts';
 import { parseLimitsHtml } from '../src/worker/school.ts';
 import { BIND_PAGE, FakeShares, OPENID, SEAL_KEY, mockSchool, post } from './helpers.ts';
 
 async function start() {
   const school = mockSchool();
-  const env = { SHARES: new FakeShares(), SEAL_KEY };
+  const env = { SHARES: new FakeShares(), LIMITS: new FakeShares(LimitGuard), SEAL_KEY };
   const { credential } = await seal(SEAL_KEY, OPENID, 30);
   const api = async (path: string, body: object) => {
     const res = await post(env, path, { credential, ...body });
@@ -21,7 +22,7 @@ async function start() {
 
 test('限额：读取付款码而不是实体卡的限额，不返回学号', async () => {
   const { read } = await start();
-  assert.deepEqual((await read()).data, { ok: true, perPayment: 6000, perDay: 20000 });
+  assert.deepEqual((await read()).data, { ok: true, perPayment: 6000, perDay: 20000, spentToday: 0, previous: null });
 });
 
 test('限额：按学校的格式修改（单位为分），并重新读取确认', async () => {

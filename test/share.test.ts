@@ -30,7 +30,7 @@ test('创建：重复 ID 返回 409；字段严格校验', async () => {
     { ...s.body, link: LINK }, { ...s.body, openid: OPENID }, { ...s.body, id: 'x' }, { ...s.body, iv: 'x' },
     { ...s.body, ct: 'a'.repeat(561) }, { ...s.body, manageHash: '' }, { ...s.body, policy: null }, null, [], 'x',
     ...[{ openWithin: 299 }, { openWithin: 86401 }, { sessionSeconds: 59 }, { sessionSeconds: 601 }, { maxCodes: 0 },
-      { maxCodes: 11 }, { maxCodes: 1.5 }, { maxCodes: '3' }, { closeOnDrop: 1 }, { extra: 1 }]
+      { maxCodes: 11 }, { maxCodes: 1.5 }, { maxCodes: '3' }, { closeOnDrop: 1 }, { capCents: 0 }, { capCents: 1.5 }, { capCents: '1' }, { capCents: 1000001 }, { restoreLimit: true }, { restoreLimit: 1 }, { extra: 1 }]
       .map((c) => ({ ...s.body, policy: { ...POLICY, ...c } })),
   ];
   for (const b of bad) assert.equal((await post(s.env, '/api/share', JSON.stringify(b))).status, 400);
@@ -47,7 +47,7 @@ test('只接受小体积 JSON 的 POST', async () => {
 test('打开：只返回约定字段，不含 openid、余额、code、密文', async () => {
   const s = await setup();
   const r = await s.open();
-  assert.deepEqual(Object.keys(r.data).sort(), ['codesLeft', 'fetchedAt', 'ok', 'qr', 'refreshAfter', 'sessionEndsAt']);
+  assert.deepEqual(Object.keys(r.data).sort(), ['capCents', 'codesLeft', 'fetchedAt', 'ok', 'qr', 'refreshAfter', 'sessionEndsAt']);
   assert.equal(r.data.qr, `data:image/png;base64,${QR}`);
   assert.equal(r.data.codesLeft, 2);
   assert.match(r.headers.get('Set-Cookie')!, /^__Host-bp-.{8}=.{22}; Max-Age=180; Path=\/; Secure; HttpOnly; SameSite=Strict$/);
@@ -143,7 +143,7 @@ test('状态响应不含密文或余额', async () => {
   const s = await setup();
   await s.open();
   const { data } = await s.status();
-  assert.deepEqual(Object.keys(data).sort(), ['codesUsed', 'createdAt', 'endReason', 'endedAt', 'maxCodes', 'ok', 'openBy', 'sessionEndsAt', 'sessionStartedAt', 'state']);
+  assert.deepEqual(Object.keys(data).sort(), ['capCents', 'codesUsed', 'createdAt', 'endReason', 'endedAt', 'limitState', 'maxCodes', 'ok', 'openBy', 'restoreLimit', 'sessionEndsAt', 'sessionStartedAt', 'state']);
   assert.equal(data.state, 'active');
 });
 

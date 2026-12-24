@@ -2,10 +2,12 @@
   import { onMount } from 'svelte';
   import Alert from '../components/Alert.svelte';
   import Icon from '../components/Icon.svelte';
+  import QuotaCard from '../components/QuotaCard.svelte';
   import QrPanel from '../components/QrPanel.svelte';
   import { asFailure, call, needsNewLink } from '../lib/api.ts';
   import { app } from '../lib/app.svelte.ts';
   import { keepAwake, RECHARGE_URL } from '../lib/device.ts';
+  import { fetchLimitInfo, type LimitInfo } from '../lib/limits.ts';
   import { yuan } from '../lib/money.ts';
   import type { Session } from '../lib/session.ts';
 
@@ -28,6 +30,7 @@
   let period = $state(1);
   let result = $state<Result | null>(null);
   let dropped = $state(0);
+  let limits = $state<LimitInfo | null>(null);
   let ticket: string | null = null;
   let shownAt = 0;
   let checks = 0;
@@ -55,6 +58,7 @@
       const before = Number(balance);
       const after = Number(d.balance);
       dropped = !known && balance !== null && d.balance !== null && after < before ? Math.round((before - after) * 100) : 0;
+      if (dropped || known) loadLimits(); // 刚付过款，今天的剩余额度变了
       balance = d.balance;
       updated = new Date(d.fetchedAt).toLocaleTimeString('zh-CN', { hour12: false });
       qr = d.qr ?? '';
@@ -73,6 +77,12 @@
     } finally {
       busy = false;
     }
+  }
+
+  // 只在打开页面和付款后读取，不随付款码一起刷新
+  async function loadLimits() {
+    const info = await fetchLimitInfo(session).catch(() => null);
+    if (alive) limits = info;
   }
 
   async function check() {
@@ -104,6 +114,7 @@
 
   onMount(() => {
     refresh();
+    loadLimits();
     const timer = setInterval(tick, 500);
     const release = keepAwake();
     document.addEventListener('visibilitychange', tick);
@@ -150,3 +161,6 @@
   <button class="btn" type="button" onclick={() => app.go('/share')}><Icon name="share" />分享付款码</button>
   <a class="btn" href={RECHARGE_URL} target="_blank" rel="noopener noreferrer"><Icon name="wallet" />充值</a>
 </div>
+
+<!-- 放在按钮下方：读取完成后才出现，不能把按钮推走 -->
+<QuotaCard info={limits} />

@@ -10,10 +10,12 @@ import { seal, unseal } from './credential.ts';
 import type { Env } from './env.ts';
 import { ApiError } from './errors.ts';
 import { checkAccessKey, hasExactly, readJson } from './http.ts';
+import { callGuard } from './guard-client.ts';
 import { issueTicket, payStatus } from './pay-status.ts';
-import { fetchAccount, fetchCard, fetchLimits, fetchTransactions, updateLimits } from './school.ts';
+import { fetchAccount, fetchCard, fetchTransactions, openSession, readLimits, spentToday, writeLimits } from './school.ts';
 import { REFRESH_SECONDS, shareCreate, shareManage, shareOpen } from './share.ts';
 
+export { LimitGuard } from './limit-guard.ts';
 export { ShareSession } from './share-session.ts';
 
 const app = new Hono<{ Bindings: Env }>();
@@ -91,7 +93,15 @@ app.post('/api/limits', async (c) => {
   checkAccessKey(c.req.raw, c.env.ACCESS_KEY);
   const body = await readJson(c.req.raw);
   if (!hasExactly(body, ['credential'])) throw new ApiError(400, 'BAD_REQUEST', '请求参数不正确');
-  return c.json({ ok: true, ...await fetchLimits(await unseal(c.env.SEAL_KEY, body.credential)) });
+  const openid = await unseal(c.env.SEAL_KEY, body.credential);
+  const session = await openSession(openid);
+  const limits = await readLimits(session);
+  // 附加信息读取失败时不影响限额本身
+  const [spent, guard] = await Promise.all([
+    spentToday(session).catch(() => null),
+    callGuard<{ previous: unknown }>(c.env, openid, 'previous', { current: limits }).catch(() => null),
+  ]);
+  return c.json({ ok: true, ...limits, spentToday: spent, previous: guard?.previous ?? null });
 });
 
 app.post('/api/limits/update', async (c) => {
@@ -102,7 +112,7 @@ app.post('/api/limits/update', async (c) => {
   const message = limitError(body.perPayment, body.perDay);
   if (message) throw new ApiError(400, 'INVALID_LIMITS', message);
   const { perPayment, perDay } = body as unknown as Limits;
-  return c.json({ ok: true, ...await updateLimits(openid, { perPayment, perDay }) });
+  return c.json({ ok: true, ...await writeLimits(await openSession(openid), { perPayment, perDay }) });
 });
 
 app.post('/api/share', async (c) => {

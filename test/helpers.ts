@@ -1,5 +1,5 @@
 // 测试工具：假的 Durable Object 存储 / 闹钟 / 时钟，以及假的学校服务器。不使用任何真实 openid。
-import worker, { ShareSession } from '../src/worker/index.ts';
+import worker, { LimitGuard, ShareSession } from '../src/worker/index.ts';
 import { b64u, sha256, unb64u } from '../src/shared/encoding.ts';
 import { deriveShare, encryptCredential } from '../src/shared/share.ts';
 import { seal } from '../src/worker/credential.ts';
@@ -14,7 +14,7 @@ export const BIND_PAGE = '<title>校园卡绑定</title>';
 export const CODE = 'deadbeefdeadbeefdeadbeefdeadbeef';
 export const QR = 'iVBORw0KGgoFAKE';
 export const SECRET = Uint8Array.from({ length: 16 }, (_, i) => i);
-export const POLICY = { openWithin: 900, sessionSeconds: 180, maxCodes: 3, closeOnDrop: true };
+export const POLICY = { openWithin: 900, sessionSeconds: 180, maxCodes: 3, closeOnDrop: true, capCents: null as number | null, restoreLimit: false };
 
 export { b64u, unb64u, deriveShare, sha256 };
 
@@ -41,14 +41,18 @@ class FakeStorage {
   async deleteAll() { this.writes++; this.data.clear(); }
 }
 
+type DurableClass = new (state: any) => { fetch(request: Request): Promise<Response>; alarm(): Promise<void> };
+
 export class FakeShares {
-  objects = new Map<string, { storage: FakeStorage; object: ShareSession }>();
+  objects = new Map<string, { storage: FakeStorage; object: InstanceType<DurableClass> }>();
+  private type: DurableClass;
+  constructor(type: DurableClass = ShareSession) { this.type = type; }
   requests: string[] = [];
   idFromName(name: string) { return name; }
   get(name: string) {
     if (!this.objects.has(name)) {
       const storage = new FakeStorage();
-      this.objects.set(name, { storage, object: new ShareSession({ storage } as any) });
+      this.objects.set(name, { storage, object: new this.type({ storage }) });
     }
     const { object } = this.objects.get(name)!;
     return {
@@ -57,6 +61,11 @@ export class FakeShares {
         return object.fetch(new Request(url, init));
       },
     };
+  }
+  /** 模拟实例重启：保留存储，丢失内存 */
+  restart(name: string) {
+    const entry = this.objects.get(name)!;
+    entry.object = new this.type({ storage: entry.storage });
   }
   storage(name: string) { return this.objects.get(name)?.storage; }
   async fireAlarm(name: string) {
@@ -139,7 +148,7 @@ interface SetupOptions {
 
 export async function setup({ policy = {}, openid = OPENID, days = 30, env: extra = {}, headers }: SetupOptions = {}) {
   clock.set(Date.UTC(2026, 0, 1));
-  const env = { SHARES: new FakeShares(), SEAL_KEY, ...extra };
+  const env = { SHARES: new FakeShares(), LIMITS: new FakeShares(LimitGuard), SEAL_KEY, ...extra };
   const school = mockSchool();
   const secret = crypto.getRandomValues(new Uint8Array(16));
   const manage = crypto.getRandomValues(new Uint8Array(16));
