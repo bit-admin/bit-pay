@@ -1,17 +1,24 @@
 {
-  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "$schema": "node_modules/wrangler/config-schema.json",
   "name": "bit-pay",
-  "main": "worker.js",
+  "main": "src/worker/index.ts",
   "compatibility_date": "2026-12-12",
   "workers_dev": false,
   "preview_urls": false,
   "keep_vars": true,
   "placement": { "region": "aws:ap-east-1" },
   "observability": { "enabled": false },
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/health"]
+  },
+  "secrets": { "required": ["SEAL_KEY"] },
   "durable_objects": {
-    "bindings": [{ "name": "SHARES", "class_name": "ShareSession" }]
+    "bindings": [{ "name": "SHARES", "class_name": "ShareSession" }, { "name": "LIMITS", "class_name": "LimitGuard" }]
   },
   "exports": {
-    "ShareSession": { "type": "durable-object", "storage": "sqlite" }
+    "ShareSession": { "type": "durable-object", "storage": "sqlite" },
+    "LimitGuard": { "type": "durable-object", "storage": "sqlite" }
   }
 }
