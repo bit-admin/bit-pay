@@ -4,8 +4,8 @@ import { createHash } from 'node:crypto';
 import { worker, internals, ORIGIN, OPENID, LINK, CODE, POLICY, SECRET, FakeShares, mockSchool, post, deriveShare } from './helpers.mjs';
 
 // 不含分享功能的首页内容。以后有意修改首页时，需要同步更新这两个值
-const HOME_SHA256 = 'f6bb246bbfcf893ef10b374bb3572b1f681181563f3dec67f495f2750e6099a3';
-const HOME_WITH_KEY_SHA256 = 'e09482de94019818aa69ee5e75afab2f37652e62de2d195229df2251de5bb1e6';
+const HOME_SHA256 = '54cadcfb7a18f0159760049c6ad8a3eb83d01f13f0df9af34866300a1bfe3a13';
+const HOME_WITH_KEY_SHA256 = '85fecfca765d1c9c9927ebc7d61da6a6fc54dcfc7343948968c5656eb7c3cbc6';
 
 const get = (path, env) => worker.fetch(new Request(ORIGIN + path), env);
 const hash = (s) => createHash('sha256').update(s).digest('hex');
@@ -35,6 +35,17 @@ test('没有 SHARES：原有接口格式不变，分享接口返回 SHARE_DISABL
     assert.equal(res.status, 501);
     assert.match(await res.text(), /没有启用分享功能/);
   }
+});
+
+test('快捷指令入口只对 iPhone、iPad 和 Mac 显示', async () => {
+  const shown = async (ua) => (await (await worker.fetch(new Request(ORIGIN + '/', { headers: ua ? { 'User-Agent': ua } : {} }), {})).text())
+    .includes('https://www.icloud.com/shortcuts/');
+  assert.ok(await shown('Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 MicroMessenger/8.0.50'));
+  assert.ok(await shown('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.5 Safari/605.1.15'));
+  assert.ok(await shown('Mozilla/5.0 (iPad; CPU OS 18_5 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148'));
+  assert.ok(!await shown('Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/137.0.0.0 Mobile Safari/537.36'));
+  assert.ok(!await shown('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/137.0.0.0 Safari/537.36'));
+  assert.ok(!await shown(''));
 });
 
 test('有 SHARES：首页出现分享入口和警告', async () => {

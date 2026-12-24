@@ -51,6 +51,8 @@ const MAX_LINK_LENGTH = 2048;
 const UPSTREAM_TIMEOUT_MS = 10000;
 const REFRESH_SECONDS = 55;
 const SHORTCUT_URL = 'https://www.icloud.com/shortcuts/103bf347daec4fa09719ea703a499b31';
+// 只向能用快捷指令的设备显示入口；iPad 的 Safari 默认自称 Macintosh
+const APPLE_UA_RE = /iPhone|iPad|Macintosh/;
 
 class ApiError extends Error {
   constructor(status, code, message) {
@@ -70,7 +72,11 @@ export default {
       if (request.method === 'OPTIONS') return withCommon(new Response(null, { status: 204 }));
       if (path === '/') {
         if (request.method !== 'GET') throw new ApiError(405, 'METHOD_NOT_ALLOWED', '只支持 GET');
-        return htmlResponse(renderIndex({ needsKey: Boolean(env && env.ACCESS_KEY), share: Boolean(env && env.SHARES) }));
+        return htmlResponse(renderIndex({
+          needsKey: Boolean(env && env.ACCESS_KEY),
+          share: Boolean(env && env.SHARES),
+          apple: APPLE_UA_RE.test(request.headers.get('User-Agent') || ''),
+        }));
       }
       if (path === '/health') return jsonResponse({ ok: true });
       if (path === '/favicon.svg' || path === '/favicon.ico') {
@@ -1022,7 +1028,14 @@ const ICONS = `
 
 const icon = (name, cls = 'ic') => `<svg class="${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 
-function renderIndex({ needsKey, share }) {
+const SHORTCUT_CARD = `    <a class="card link-card" href="${SHORTCUT_URL}" target="_blank" rel="noopener noreferrer">
+      <span>获取 Apple 快捷指令<small>无需打开网页；iPhone 可在锁屏添加按钮，一键出码</small></span>
+      ${icon('next')}
+    </a>
+
+`;
+
+function renderIndex({ needsKey, share, apple }) {
   const keyField = needsKey
     ? `
       <label class="label" for="key">访问密钥</label>
@@ -1086,12 +1099,7 @@ ${ICONS}${share ? SHARE_ICONS : ''}
       <button class="btn" id="go" type="submit" style="margin-top:20px">显示付款码</button>${share ? SHARE_BUTTON : ''}
     </form>
 
-    <a class="card link-card" href="${SHORTCUT_URL}" target="_blank" rel="noopener noreferrer">
-      <span>获取 Apple 快捷指令<small>iPhone 用户推荐：可设置轻点手机背面出码，无需打开网页</small></span>
-      ${icon('next')}
-    </a>
-
-    <p class="note">${icon('shield', 'ic ic-sm')}<span>链接相当于你的一卡通凭证，任何人拿到都能使用你的余额。请勿分享，并且只在你信任的部署上使用。</span></p>
+${apple ? SHORTCUT_CARD : ''}    <p class="note">${icon('shield', 'ic ic-sm')}<span>链接相当于你的一卡通凭证，任何人拿到都能使用你的余额。请勿分享，并且只在你信任的部署上使用。</span></p>
   </section>
 
   <!-- 付款码视图 -->
