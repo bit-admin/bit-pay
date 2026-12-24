@@ -23,8 +23,10 @@
 
 
 <p align="center">
-  <img src="shortcut.png" width="50%" alt="截图" />
+  <img src="images/shortcut.png" width="50%" alt="快捷指令显示的付款码和余额">
 </p>
+
+<p align="center"><sub>示意图，余额和二维码均为虚构示例</sub></p>
 
 ---
 
