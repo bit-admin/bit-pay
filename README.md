@@ -9,6 +9,14 @@
 > [!CAUTION]
 > ⚠️ 本项目为个人制作的非官方工具，与北京理工大学、钉钉均无关联。详见文末[免责声明](#️-免责声明)。
 
+<p align="center">
+  <img src="docs/images/pay.png" width="30%" alt="付款码和余额">
+  <img src="docs/images/bills.png" width="30%" alt="账单">
+  <img src="docs/images/share.png" width="30%" alt="分享付款码">
+</p>
+
+<p align="center"><sub>截图中的金额、商户和二维码均为虚构示例</sub></p>
+
 ## ✨ 选择适合你的方式
 
 | | 网页版 | Apple 快捷指令 |
