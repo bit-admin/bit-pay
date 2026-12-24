@@ -1,5 +1,6 @@
 // 请求学校一卡通服务器。openid 是凭证：不要写进日志或错误信息。
 import { addDays, daysBetween } from '../shared/dates.ts';
+import type { Limits } from '../shared/limits.ts';
 import { HOST } from '../shared/link.ts';
 import { ApiError } from './errors.ts';
 
@@ -184,6 +185,52 @@ function parseTransaction(row: any): Transaction | null {
     cents: amount[1] === '-' ? -cents : cents,
     time: row.txdate,
   };
+}
+
+const badLimits = () => new ApiError(502, 'LIMITS_UNAVAILABLE', '没有读取到付款码限额，请稍后再试');
+
+async function openLimitsPage(openid: string, jar: Jar) {
+  const res = await fetchWithJar(
+    `https://${HOST}/virtualcard/openQrcodeQuotaModify?openid=${encodeURIComponent(openid)}&displayflag=1&id=73`, jar, Infinity);
+  const page = parseLimitsHtml(await readText(res));
+  if (!res.ok || !page) throw badLimits();
+  return page;
+}
+
+export async function fetchLimits(openid: string): Promise<Limits> {
+  const jar: Jar = new Map();
+  await openHome(openid, jar, Infinity);
+  return (await openLimitsPage(openid, jar)).limits;
+}
+
+/** 修改付款码限额，然后重新读取以确认生效。调用前须检查金额 */
+export async function updateLimits(openid: string, next: Limits): Promise<Limits> {
+  const jar: Jar = new Map();
+  await openHome(openid, jar, Infinity);
+  const { idserial } = await openLimitsPage(openid, jar);
+  await fetchJson(`https://${HOST}/virtualcard/qrcodeQuotaModify?openid=${encodeURIComponent(openid)}`, jar, {
+    openid, idserial, maxconsamt: String(next.perPayment), maxconstotalamt: String(next.perDay),
+  });
+  const { limits } = await openLimitsPage(openid, jar);
+  if (limits.perPayment !== next.perPayment || limits.perDay !== next.perDay) {
+    throw new ApiError(502, 'LIMITS_NOT_APPLIED', '学校没有接受新的限额，请重新读取当前限额');
+  }
+  return limits;
+}
+
+/** 限额页面：只取付款码（不是实体卡）的限额。学号只用于修改请求，不要返回给浏览器 */
+export function parseLimitsHtml(html: string): { limits: Limits; idserial: string } | null {
+  const value = (id: string) =>
+    new RegExp(`<input[^>]*\\bid=["']${id}["'][^>]*\\bvalue=["']([^"']*)["']`, 'i').exec(html)?.[1] ?? '';
+  const cents = (id: string) => {
+    const m = /^(\d{1,7})(?:\.(\d{1,2}))?元?$/.exec(value(id).trim());
+    return m ? Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0')) : null;
+  };
+  const perPayment = cents('qrcodemaxconsamt');
+  const perDay = cents('qrcodemaxconstolamt');
+  const idserial = value('idserial');
+  if (perPayment === null || perDay === null || !/^[A-Za-z0-9]{1,32}$/.test(idserial)) return null;
+  return { limits: { perPayment, perDay }, idserial };
 }
 
 /** 首页：余额，以及姓名的最后一个字（如“*三”）。完整姓名和学号不会离开这个函数 */

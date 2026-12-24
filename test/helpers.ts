@@ -74,6 +74,7 @@ export function mockSchool() {
     balance: '100.00' as string | null, fail: false, html: null as string | null, home: HOME,
     hook: null as null | (() => unknown), calls: 0, homeCalls: 0,
     order: { status: '5' } as Record<string, unknown>, orderCalls: [] as { paycode: string | null; cookie: string | null }[],
+    limits: { perPayment: '60.00', perDay: '200.00' }, limitPosts: [] as any[], applyLimits: true,
     rows: [] as Record<string, unknown>[], queries: [] as { beginDate: string; endDate: string }[],
   };
   globalThis.fetch = async (url, init) => {
@@ -87,6 +88,21 @@ export function mockSchool() {
       school.orderCalls.push({ paycode: u.searchParams.get('paycode'), cookie: new Headers(init?.headers).get('Cookie') });
       if (school.fail) return new Response(null, { status: 302, headers: { Location: '/errorPage' } });
       return Response.json({ success: true, resultData: school.order });
+    }
+    if (u.pathname === '/virtualcard/openQrcodeQuotaModify') {
+      return new Response(`<input id="idserial" value="1120000000" readonly>` +
+        `<input id="cardmaxconsamt" value="50.00元"><input id="cardmaxconstolamt" value="300.00元">` +
+        `<input id="qrcodemaxconsamt" value="${school.limits.perPayment}元"><input id="qrcodemaxconstolamt" value="${school.limits.perDay}元">` +
+        `<input id="qrcodemaxconsamtnew" placeholder="输入消费限额">`);
+    }
+    if (u.pathname === '/virtualcard/qrcodeQuotaModify') {
+      const b = JSON.parse(String(init?.body));
+      school.limitPosts.push(b);
+      if (school.fail) return Response.json({ success: false, message: OPENID });
+      if (school.applyLimits) {
+        school.limits = { perPayment: (b.maxconsamt / 100).toFixed(2), perDay: (b.maxconstotalamt / 100).toFixed(2) };
+      }
+      return Response.json({ message: '成功', resultData: null, success: true });
     }
     if (u.pathname === '/selftrade/queryCardSelfTradeList') {
       const q = JSON.parse(String(init?.body));

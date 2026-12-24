@@ -4,6 +4,7 @@
   import { app, type Route } from './lib/app.svelte.ts';
   import Bills from './pages/Bills.svelte';
   import CreateShare from './pages/CreateShare.svelte';
+  import LimitsPage from './pages/LimitsPage.svelte';
   import Onboarding from './pages/Onboarding.svelte';
   import Pay from './pages/Pay.svelte';
   import Settings from './pages/Settings.svelte';
@@ -30,6 +31,8 @@
     <Bills session={app.session} />
   {:else if app.route === '/settings'}
     <Settings session={app.session} />
+  {:else if app.route === '/limits'}
+    <LimitsPage session={app.session} />
   {:else if app.route === '/share'}
     <CreateShare session={app.session} />
   {:else}

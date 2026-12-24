@@ -1,11 +1,14 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { b64u, randomBytes, sha256 } from '../../shared/encoding.ts';
+  import type { Limits } from '../../shared/limits.ts';
   import { encryptCredential, type SharePolicy } from '../../shared/share.ts';
   import Alert from '../components/Alert.svelte';
   import CopyField from '../components/CopyField.svelte';
   import Icon from '../components/Icon.svelte';
   import { asFailure, call, needsNewLink } from '../lib/api.ts';
   import { app } from '../lib/app.svelte.ts';
+  import { yuan } from '../lib/money.ts';
   import type { Session } from '../lib/session.ts';
 
   let { session }: { session: Session } = $props();
@@ -15,6 +18,17 @@
   let busy = $state(false);
   let error = $state('');
   let result = $state<{ share: string; manage: string } | null>(null);
+
+  let limits = $state<Limits | null>(null);
+  const warning = $derived(limits
+    ? `对方在有效期内可以用你的余额付款，单次最多 ¥${yuan(limits.perPayment)}，每天合计最多 ¥${yuan(limits.perDay)}（你的付款码限额）。请只分享给你信任的人。`
+    : '对方在有效期内可以用你的余额付款，金额只受你的付款码限额限制。请只分享给你信任的人。');
+
+  onMount(async () => {
+    try {
+      limits = await call<Limits & { ok: true }>('/api/limits', { credential: session.credential }, session.accessKey);
+    } catch { /* 读不到限额不影响分享，显示通用的提醒 */ }
+  });
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
@@ -88,7 +102,8 @@
         </div>
       {/if}
     </details>
-    <Alert text="对方在有效期内可以用你的余额付款，本工具无法限制金额。请只分享给你信任的人。" />
+    <Alert text={warning} />
+    <div class="center"><button class="text-btn" type="button" onclick={() => app.go('/limits')}>修改付款码限额</button></div>
     {#if error}<p class="hint error" role="alert">{error}</p>{/if}
     <button class="btn gap-top" type="submit" disabled={busy}>{busy ? '正在创建…' : '创建分享链接'}</button>
   </form>

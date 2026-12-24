@@ -32,6 +32,11 @@
   {/if}
 </div>
 
+<button class="card link-card" type="button" onclick={() => app.go('/limits')}>
+  <span>付款码限额<small>查看或修改每次、每天最多能付多少</small></span>
+  <Icon name="next" />
+</button>
+
 {#if isApple && app.saved}
   <div class="card">
     <p class="card-title">添加到主屏幕</p>

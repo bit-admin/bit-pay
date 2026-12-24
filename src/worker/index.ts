@@ -4,13 +4,14 @@
  */
 import { Hono } from 'hono';
 import { rangeError } from '../shared/dates.ts';
+import { limitError, type Limits } from '../shared/limits.ts';
 import { parseLink } from '../shared/link.ts';
 import { seal, unseal } from './credential.ts';
 import type { Env } from './env.ts';
 import { ApiError } from './errors.ts';
 import { checkAccessKey, hasExactly, readJson } from './http.ts';
 import { issueTicket, payStatus } from './pay-status.ts';
-import { fetchAccount, fetchCard, fetchTransactions } from './school.ts';
+import { fetchAccount, fetchCard, fetchLimits, fetchTransactions, updateLimits } from './school.ts';
 import { REFRESH_SECONDS, shareCreate, shareManage, shareOpen } from './share.ts';
 
 export { ShareSession } from './share-session.ts';
@@ -84,6 +85,24 @@ app.post('/api/transactions', async (c) => {
   const message = rangeError(body.from, body.to);
   if (message) throw new ApiError(400, 'INVALID_RANGE', message);
   return c.json({ ok: true, ...await fetchTransactions(openid, body.from as string, body.to as string) });
+});
+
+app.post('/api/limits', async (c) => {
+  checkAccessKey(c.req.raw, c.env.ACCESS_KEY);
+  const body = await readJson(c.req.raw);
+  if (!hasExactly(body, ['credential'])) throw new ApiError(400, 'BAD_REQUEST', '请求参数不正确');
+  return c.json({ ok: true, ...await fetchLimits(await unseal(c.env.SEAL_KEY, body.credential)) });
+});
+
+app.post('/api/limits/update', async (c) => {
+  checkAccessKey(c.req.raw, c.env.ACCESS_KEY);
+  const body = await readJson(c.req.raw);
+  if (!hasExactly(body, ['credential', 'perPayment', 'perDay'])) throw new ApiError(400, 'BAD_REQUEST', '请求参数不正确');
+  const openid = await unseal(c.env.SEAL_KEY, body.credential);
+  const message = limitError(body.perPayment, body.perDay);
+  if (message) throw new ApiError(400, 'INVALID_LIMITS', message);
+  const { perPayment, perDay } = body as unknown as Limits;
+  return c.json({ ok: true, ...await updateLimits(openid, { perPayment, perDay }) });
 });
 
 app.post('/api/share', async (c) => {
