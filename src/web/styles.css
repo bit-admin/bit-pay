@@ -120,17 +120,20 @@ button.link-card { width: 100%; border: 0; font: inherit; font-size: 15px; text-
               transform-origin: left; transition: transform 1s linear; }
 .meta { font-size: 13px; color: var(--sub); margin: 8px 0 0; font-variant-numeric: tabular-nums; }
 
-.balance { background: var(--card); border-radius: var(--radius); padding: 0 20px; margin-top: 16px; }
-.balance-main { display: flex; align-items: baseline; justify-content: space-between; padding: 14px 0; }
-.balance-main span { font-size: 15px; color: var(--sub); }
-.balance-main strong { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
-.balance-main small { font-size: 15px; font-weight: 500; color: var(--sub); }
-.quota { display: block; width: 100%; padding: 12px 0; border: 0; border-top: 1px solid var(--line); background: none;
+.balance { background: var(--card); border-radius: var(--radius); padding: 14px 20px; margin-top: 12px;
+           display: flex; align-items: baseline; justify-content: space-between; }
+.balance span { font-size: 15px; color: var(--sub); }
+.balance strong { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.balance strong small { font-size: 15px; font-weight: 500; color: var(--sub); }
+.quota { display: block; width: 100%; padding: 14px 20px; margin-top: 12px; border: 0; border-radius: var(--radius); background: var(--card);
          color: var(--sub); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.quota:active { filter: brightness(.95); }
 .quota-limits { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .quota-limits b { display: block; font-size: 18px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.quota-limits > :last-child { text-align: right; }
 .quota-left { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
 .quota-edit { flex: none; display: inline-flex; align-items: center; gap: 2px; }
+.quota-edit .ic { margin-right: -5px; } /* 抵消图标自带的留白，与上方数字右对齐 */
 
 .alert { display: flex; gap: 10px; align-items: flex-start; background: var(--danger-bg);
          color: var(--danger); border-radius: 12px; padding: 12px 14px; margin-top: 16px; font-size: 14px; }
@@ -168,7 +171,7 @@ button.link-card { width: 100%; border: 0; font: inherit; font-size: 15px; text-
 .page-title { font-size: 28px; line-height: 1.2; margin: 8px 4px 20px; }
 .choices.five { grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .choices.five span { font-size: 14px; }
-.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
 .actions .btn { background: var(--card); color: var(--text); font-size: 15px; margin: 0; text-decoration: none; }
 .actions.in-card .btn { background: var(--field); }
 .actions.in-card .btn-danger { background: var(--danger); color: #fff; }

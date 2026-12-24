@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Alert from '../components/Alert.svelte';
-  import BalanceCard from '../components/BalanceCard.svelte';
+  import BalanceAndLimits from '../components/BalanceAndLimits.svelte';
   import Icon from '../components/Icon.svelte';
   import QrPanel from '../components/QrPanel.svelte';
   import { asFailure, call, needsNewLink } from '../lib/api.ts';
@@ -154,7 +154,7 @@
 {/if}
 
 {#if !result}
-  <BalanceCard {balance} {limits} />
+  <BalanceAndLimits {balance} {limits} />
 {/if}
 
 <div class="actions">
