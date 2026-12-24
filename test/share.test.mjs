@@ -53,6 +53,9 @@ test('打开：只返回约定字段，不含 openid、余额、code、密文', 
   s.school.fail = false;
   s.school.balance = '12.34';
   const dropped = await s.open(r.cookie);
+  // fetchedAt 是真实时间，可能碰巧包含 500 或 12.34，检查前先去掉
+  assert.match(r.data.fetchedAt, /^\d{4}-\d\d-\d\dT[\d:.]+Z$/);
+  r.text = r.text.replace(r.data.fetchedAt, '');
   for (const { text } of [r, failed, dropped]) {
     for (const secret of [OPENID, '100.00', '12.34', CODE, s.body.ct, s.body.iv]) assert.ok(!text.includes(secret));
     assert.ok(!text.includes('500'));
@@ -168,7 +171,16 @@ test('请求学校期间被停止或到期：不返回二维码', async () => {
 
 test('同时首次打开：只有一个成功', async () => {
   const s = await setup();
-  const results = await Promise.all([s.open(), s.open(), s.open()]);
+  // 让先到的请求停在学校服务器，直到另外两个都已得到答复，保证三者确实重叠
+  let refused = 0;
+  let finish;
+  const othersDone = new Promise((resolve) => { finish = resolve; });
+  s.school.hook = () => othersDone;
+  const results = await Promise.all([1, 2, 3].map(async () => {
+    const r = await s.open();
+    if (r.status !== 200 && ++refused === 2) finish();
+    return r;
+  }));
   assert.deepEqual(results.map((r) => r.status).sort(), [200, 409, 409]);
   assert.equal(s.school.calls, 1);
   assert.equal(s.rec().codesUsed, 1);
