@@ -1,19 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { worker, ORIGIN, OPENID, LINK, CODE, QR, POLICY, FakeShares, setup, post, clock, b64u, internals } from './helpers.mjs';
+import { seal, unseal } from '../src/worker/credential.ts';
+import { fetchCard } from '../src/worker/school.ts';
+import { worker, ORIGIN, OPENID, LINK, CODE, QR, POLICY, SEAL_KEY, FakeShares, setup, post, clock, b64u } from './helpers.ts';
 
-const expectError = (r, status, code) => {
+type Result = { status: number; data: any };
+type Setup = Awaited<ReturnType<typeof setup>> & { cookie?: string };
+
+const expectError = (r: Result, status: number, code: string) => {
   assert.equal(r.status, status);
   assert.equal(r.data.error.code, code);
   assert.equal(r.data.qr, undefined);
 };
 
-test('创建：存储和内部请求中没有 openid、密钥或链接', async () => {
+test('创建：存储和内部请求中没有 openid、凭证、密钥或链接', async () => {
   const s = await setup();
   assert.equal(s.created.status, 201);
   const { cookie } = await s.open();
   const seen = JSON.stringify(s.body) + s.storage().history.join() + s.env.SHARES.requests.join();
-  for (const secret of [OPENID, LINK, 'dkykt', b64u(s.secret), b64u(s.manage), cookie.split('=')[1]]) {
+  for (const secret of [OPENID, LINK, 'dkykt', s.credential, b64u(s.secret), b64u(s.manage), cookie!.split('=')[1]!]) {
     assert.ok(!seen.includes(secret));
   }
 });
@@ -23,7 +28,7 @@ test('创建：重复 ID 返回 409；字段严格校验', async () => {
   assert.equal((await post(s.env, '/api/share', s.body)).status, 409);
   const bad = [
     { ...s.body, link: LINK }, { ...s.body, openid: OPENID }, { ...s.body, id: 'x' }, { ...s.body, iv: 'x' },
-    { ...s.body, ct: 'a'.repeat(193) }, { ...s.body, manageHash: '' }, { ...s.body, policy: null }, null, [], 'x',
+    { ...s.body, ct: 'a'.repeat(561) }, { ...s.body, manageHash: '' }, { ...s.body, policy: null }, null, [], 'x',
     ...[{ openWithin: 299 }, { openWithin: 86401 }, { sessionSeconds: 59 }, { sessionSeconds: 601 }, { maxCodes: 0 },
       { maxCodes: 11 }, { maxCodes: 1.5 }, { maxCodes: '3' }, { closeOnDrop: 1 }, { extra: 1 }]
       .map((c) => ({ ...s.body, policy: { ...POLICY, ...c } })),
@@ -45,7 +50,7 @@ test('打开：只返回约定字段，不含 openid、余额、code、密文', 
   assert.deepEqual(Object.keys(r.data).sort(), ['codesLeft', 'fetchedAt', 'ok', 'qr', 'refreshAfter', 'sessionEndsAt']);
   assert.equal(r.data.qr, `data:image/png;base64,${QR}`);
   assert.equal(r.data.codesLeft, 2);
-  assert.match(r.headers.get('Set-Cookie'), /^__Host-bp-.{8}=.{22}; Max-Age=180; Path=\/; Secure; HttpOnly; SameSite=Strict$/);
+  assert.match(r.headers.get('Set-Cookie')!, /^__Host-bp-.{8}=.{22}; Max-Age=180; Path=\/; Secure; HttpOnly; SameSite=Strict$/);
 
   s.school.fail = true;
   const failed = await s.open(r.cookie);
@@ -60,16 +65,6 @@ test('打开：只返回约定字段，不含 openid、余额、code、密文', 
     for (const secret of [OPENID, '100.00', '12.34', CODE, s.body.ct, s.body.iv]) assert.ok(!text.includes(secret));
     assert.ok(!text.includes('500'));
   }
-});
-
-test('GET /s 和 /m 不接触任何存储', async () => {
-  const s = await setup();
-  const { writes } = s.storage();
-  const calls = s.env.SHARES.requests.length;
-  for (const p of ['/s', '/m']) assert.equal((await worker.fetch(new Request(ORIGIN + p), s.env)).status, 200);
-  assert.equal(s.storage().writes, writes);
-  assert.equal(s.env.SHARES.requests.length, calls);
-  assert.equal(s.school.calls, 0);
 });
 
 test('未按时打开 → 过期（不依赖闹钟）', async () => {
@@ -173,8 +168,8 @@ test('同时首次打开：只有一个成功', async () => {
   const s = await setup();
   // 让先到的请求停在学校服务器，直到另外两个都已得到答复，保证三者确实重叠
   let refused = 0;
-  let finish;
-  const othersDone = new Promise((resolve) => { finish = resolve; });
+  let finish: () => void;
+  const othersDone = new Promise<void>((resolve) => { finish = resolve; });
   s.school.hook = () => othersDone;
   const results = await Promise.all([1, 2, 3].map(async () => {
     const r = await s.open();
@@ -190,7 +185,7 @@ test('另一个浏览器被拒绝，原浏览器可以刷新', async () => {
   const s = await setup();
   const { cookie } = await s.open();
   expectError(await s.open(), 403, 'SHARE_IN_USE');
-  expectError(await s.open(cookie.replace(/=.*/, '=' + 'A'.repeat(22))), 403, 'SHARE_IN_USE');
+  expectError(await s.open(cookie!.replace(/=.*/, '=' + 'A'.repeat(22))), 403, 'SHARE_IN_USE');
   assert.equal((await s.open(cookie)).status, 200);
 });
 
@@ -231,7 +226,7 @@ test('解密后的内容必须符合 openid 格式', async () => {
 
 test('占用超时：过期的 commit 被拒绝，且不影响新的占用', async () => {
   const s = await setup();
-  let second;
+  let second: any;
   s.school.hook = async () => {
     s.school.hook = null;
     clock.advance(31);
@@ -246,9 +241,9 @@ test('占用超时：过期的 commit 被拒绝，且不影响新的占用', asy
 test('占用超时：过期的 release 不会释放别人的占用', async () => {
   const s = await setup();
   const stub = s.env.SHARES.get(s.id);
-  const call = async (op, body) => {
+  const call = async (op: string, body: unknown) => {
     const r = await stub.fetch(`https://share/${op}`, { method: 'POST', body: JSON.stringify(body) });
-    return { status: r.status, data: await r.json() };
+    return { status: r.status, data: await r.json() as any };
   };
   const a = await call('reserve', { tokenHash: 'a' });
   assert.equal((await call('reserve', { tokenHash: 'b' })).status, 409);
@@ -264,24 +259,24 @@ test('占用超时：过期的 release 不会释放别人的占用', async () =>
 test('总时限 20 秒短于占用时长 30 秒：后续请求只能用剩余时间', async () => {
   const s = await setup();
   const real = AbortSignal.timeout;
-  const seen = [];
+  const seen: number[] = [];
   AbortSignal.timeout = (ms) => { seen.push(ms); return real.call(AbortSignal, 60000); };
   globalThis.fetch = async (url) => {
     clock.advance(9);
     return new Response(null, { status: 302, headers: { Location: String(url) } });
   };
   try {
-    await assert.rejects(internals.fetchCard(OPENID, Date.now() + 20000));
+    await assert.rejects(fetchCard(OPENID, Date.now() + 20000));
     assert.deepEqual(seen, [10000, 10000, 2000, 0, 0, 0]);
     seen.length = 0;
-    await assert.rejects(internals.fetchCard(OPENID)); // 原有路由不受影响
+    await assert.rejects(fetchCard(OPENID)); // 原有路由不受影响
     assert.deepEqual(seen, Array(6).fill(10000));
   } finally { AbortSignal.timeout = real; }
 });
 
 test('结束时立即删除敏感数据；24 小时后由闹钟清空全部', async () => {
-  for (const finish of [(s) => s.revoke(), async () => clock.advance(180), async (s) => { s.school.balance = '1.00'; await s.open(s.cookie); }]) {
-    const s = await setup();
+  for (const finish of [(s: Setup) => s.revoke(), async () => clock.advance(180), async (s: Setup) => { s.school.balance = '1.00'; await s.open(s.cookie); }]) {
+    const s: Setup = await setup();
     s.cookie = (await s.open()).cookie;
     assert.equal(s.storage().alarmAt, s.rec().sessionEndsAt);
     await finish(s);
@@ -301,7 +296,7 @@ test('结束时立即删除敏感数据；24 小时后由闹钟清空全部', as
 test('闹钟独立完成过期；提前触发会重新设定', async () => {
   const s = await setup();
   const at = s.storage().alarmAt;
-  await s.env.SHARES.objects.get(s.id).object.alarm();
+  await s.env.SHARES.objects.get(s.id)!.object.alarm();
   assert.equal(s.rec().state, 'waiting');
   assert.equal(s.storage().alarmAt, at);
   clock.set(at);
@@ -310,7 +305,7 @@ test('闹钟独立完成过期；提前触发会重新设定', async () => {
 });
 
 test('未知分享不产生任何写入', async () => {
-  const env = { SHARES: new FakeShares() };
+  const env = { SHARES: new FakeShares(), SEAL_KEY };
   const t = b64u(new Uint8Array(16));
   assert.equal((await post(env, '/api/share/open', { secret: t })).status, 404);
   for (const op of ['status', 'revoke']) assert.equal((await post(env, `/api/share/${op}`, { id: t, manageToken: t })).status, 404);
@@ -344,4 +339,18 @@ test('跨域请求和预检被拒绝，响应没有 CORS 头', async () => {
     }
   }
   assert.equal(s.school.calls, 0);
+});
+
+test('分享中的凭证到期或 SEAL_KEY 更换后无法取码', async () => {
+  await setup();
+  const { credential, expiresAt } = await seal(SEAL_KEY, OPENID, 1);
+  clock.set(expiresAt - 1);
+  assert.equal(await unseal(SEAL_KEY, credential), OPENID);
+  clock.set(expiresAt);
+  await assert.rejects(unseal(SEAL_KEY, credential), { code: 'CREDENTIAL_EXPIRED' });
+
+  const t = await setup();
+  t.env.SEAL_KEY = 'x'.repeat(40);
+  expectError(await t.open(), 422, 'SHARE_INVALID');
+  assert.equal(t.school.homeCalls, 0);
 });

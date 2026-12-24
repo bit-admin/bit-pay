@@ -436,36 +436,38 @@ Set Brightness                   → OldBrightness
 
 ### 自行部署 Worker
 
-同一个 `worker.js` 有两种部署方式，都需要一个 Cloudflare 账号：
+本仓库有两个版本，都需要一个 Cloudflare 账号：
 
-| 方式 | 需要命令行 | 分享付款码 |
-|---|---|---|
-| 粘贴部署 | 否 | 不可用（入口自动隐藏，其余功能完全相同） |
-| Wrangler 部署 | 是 | 可用 |
+| 方式 | 代码 | 需要命令行 | 功能 |
+|---|---|---|---|
+| 粘贴部署 | [`standalone/worker.js`](standalone/worker.js)，单文件 | 否 | 付款码、余额和 [HTTP API](#http-api)；没有分享功能，只做修复 |
+| Wrangler 部署 | `src/`，完整网页应用 | 是 | 付款码、余额、分享付款码，以及后续新功能；不提供公开的 HTTP API |
 
 #### 方式一：粘贴部署
 
 1. 在 Cloudflare 控制台进入 **Workers & Pages → Create → Hello World**，创建并部署一个 Worker。
-2. 打开 Worker 的代码编辑器，删除默认代码，将本仓库 [`worker.js`](worker.js) 的完整内容粘贴进去，再点 **Deploy**。
+2. 打开 Worker 的代码编辑器，删除默认代码，将本仓库 [`standalone/worker.js`](standalone/worker.js) 的完整内容粘贴进去，再点 **Deploy**。
 3. **建议设置访问密钥**：进入 **Settings → Variables and Secrets → Add**，类型选择 **Secret**，名称填写 `ACCESS_KEY`，值设置为足够长且不重复使用的密码，然后重新部署。启用后，网页会显示访问密钥输入框；API 请求需通过 `X-Access-Key` 请求头提供密钥。不要把密钥放在公开 URL 中。
 4. 在 **Settings → Domains & Routes → Add → Custom domain** 绑定自己的域名。中国大陆网络通常无法访问 `workers.dev` 域名，因此需要使用自己的可访问域名。
 5. 访问 `https://你的域名/health`。返回 `{"ok":true}` 表示 Worker 已启动；这只检查 Worker 是否在线，不会测试学校服务器或某个一卡通链接。
 
-更新 Worker 时，用新版本 `worker.js` 替换已部署代码并重新 Deploy。
+更新 Worker 时，用新版本 `standalone/worker.js` 替换已部署代码并重新 Deploy。
 
 #### 方式二：Wrangler 部署（支持分享付款码）
 
-需要 Node.js 22 或更新版本，以及 [Wrangler](https://developers.cloudflare.com/workers/wrangler/install-and-update/) 4.107 或更新版本。
+需要 Node.js 22.18 或更新版本。Wrangler 会随 `npm install` 一起安装。
 
 ```bash
 git clone https://github.com/bit-admin/bit-pay.git
 cd bit-pay
+npm install
 cp wrangler.example.json wrangler.json   # 个人配置，已被 .gitignore 忽略
-npm test                                 # 运行测试，不需要安装依赖
-wrangler login
-wrangler deploy --dry-run                # 只检查，不上传
-wrangler deploy
+npx wrangler login
+openssl rand -base64 48 | npx wrangler secret put SEAL_KEY   # 必需，见下
+npm run deploy                           # 测试、检查、构建并部署
 ```
+
+`SEAL_KEY` 用来加密保存在浏览器里的凭证，至少 32 个字符。更换它会让所有已保存的凭证和未结束的分享立即失效，用户需要重新粘贴链接。本地开发时，把 `SEAL_KEY=…` 写进 `.dev.vars`，然后运行 `npm run dev`。
 
 首次部署后，按方式一的第 3、4 步设置 `ACCESS_KEY` 和自定义域名。密钥也可以用 `wrangler secret put ACCESS_KEY` 设置。
 
@@ -478,7 +480,9 @@ wrangler deploy
 | `keep_vars` | 保留在控制台设置的普通变量；Secret 类型的变量不受部署影响 |
 | `workers_dev` | 关闭 `*.workers.dev` 地址。没有自定义域名、想先试用时可改为 `true` |
 | `observability` | 关闭 Workers 日志 |
-| `durable_objects`、`exports` | 分享功能所需的存储。不需要分享功能时，在首次部署前删除这两项 |
+| `durable_objects`、`exports` | 分享功能所需的存储 |
+| `assets` | 构建后的网页文件 |
+| `secrets` | 必须设置的密钥 |
 
 **已经用粘贴方式部署过？** 可以直接升级原来的 Worker，域名和密钥都会保留：
 
@@ -492,6 +496,8 @@ wrangler deploy
 自建部署的运行情况、域名可用性和访问密钥由部署者负责。
 
 ### HTTP API
+
+> 以下 `/` 和数据接口由单文件版（`standalone/worker.js`）提供。完整版的 `/api/*` 只供本站页面使用，不允许跨域调用。
 
 除网页 `/` 外，以下数据接口支持 POST；标注 GET 的也支持使用查询参数传入链接。请求链接应为钉钉复制的完整一卡通 URL。接口成功时返回相应格式；发生错误时返回 JSON：`{"ok":false,"error":{"code":"错误代码","message":"错误说明"}}`。
 

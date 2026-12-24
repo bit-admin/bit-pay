@@ -6,3 +6,4 @@ node_modules/
 # 个人部署配置；从 wrangler.example.json 复制
 wrangler.json
 CLAUDE.md
+dist/
