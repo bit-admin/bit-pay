@@ -1409,7 +1409,7 @@ const SHARE_SECTION = `
           <select id="codes"><option>1</option><option>2</option><option>3</option><option>5</option><option>10</option></select>
         </div>
         <div class="switch-row" id="dropRow" hidden>
-          <label for="closeOnDrop">对方付款后不再显示新码<small>只想让对方付一次款时开启；如果要付多次，比如先打饭再买饮料，请保持关闭</small></label>
+          <label for="closeOnDrop">对方付款后不再显示新码<small>只想让对方付一次款时开启；如果要付多次，例如分别购买餐食和饮料，请保持关闭</small></label>
           <span class="switch"><input id="closeOnDrop" type="checkbox"><span></span></span>
         </div>
       </details>
