@@ -1,0 +1,7 @@
+.DS_Store
+node_modules/
+.wrangler/
+.dev.vars*
+.env*
+# 个人部署配置；从 wrangler.example.json 复制
+wrangler.json

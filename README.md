@@ -388,6 +388,40 @@ Set Brightness                   → OldBrightness
 
 页面还提供可选的 **“记住链接”** 开关。开启后，链接以及（如适用）访问密钥会保存在当前浏览器的本地存储中，下次访问可直接使用；关闭开关会清除本设备浏览器中保存的链接和密钥。此设置不会让其他设备同步获得这些信息，但使用共享设备时不要开启。
 
+### 分享付款码
+
+想让信任的人临时用你的一卡通付款，又不想把一卡通链接交给对方，可以用网页版的 **“分享付款码”**（仅在部署者启用该功能时显示）。对方看不到你的 `openid`、一卡通链接和余额。
+
+1. 在首页粘贴你的一卡通链接，点击 **“分享付款码”**。
+2. 选择链接有效时间：5 分钟、**15 分钟（默认）**、30 分钟或 1 小时。默认只能显示 **1 个**付款码。
+3. 点击 **“创建分享链接”**，会得到两个链接：
+   - **分享链接**：发给对方。
+   - **管理链接**：自己保留，不要发给对方。用它可以查看状态、随时停止分享；离开页面后无法找回。
+4. 对方打开分享链接后，需要再点击 **“显示付款码”** 才会取码。**只打开链接不消耗次数，也不会开始计时**，因此聊天软件自动生成链接预览不会影响分享。请让对方到收银台前再点击。
+
+> [!WARNING]
+> 对方在有效期内可以用你的余额付款，本工具无法限制金额。请只分享给你信任的人。
+
+**停止分享**：打开管理链接，点击 **“立即停止分享”**。
+
+**更多选项**：
+
+| 选项 | 说明 | 默认 |
+|---|---|---|
+| 链接有效时间 | 对方必须在这段时间内点击显示付款码 | 15 分钟 |
+| 付款码个数 | 可选 1、2、3、5、10。多于 1 个时约每 55 秒自动换新，从第一个码开始，总时长约为“个数 × 1 分钟” | 1 |
+| 付款后自动结束 | 仅在多于 1 个码时可选。换新码时如果发现余额低于第一次，就停止分享，不再给出新码 | 开启 |
+
+分享会绑定到第一个成功取码的浏览器，换一个浏览器打开会提示已在使用。例如在微信里取码后再用 Safari 打开，就无法继续。
+
+**需要了解的限制**：
+
+- 静态存储的数据已加密，服务器不保存解密密钥；但对方打开链接时，服务器会在内存中短暂处理你的凭证。请只使用你信任的部署，最好自行部署。这**不是**端到端加密，也无法防范修改了代码的恶意部署者。
+- 无法限制对方的消费金额。“付款后自动结束”要到下一次换新码时才能发现付款，无法阻止对方用已经显示的码再次付款。
+- 停止分享后，已经显示的付款码在约一分钟内可能仍然有效。
+- 如果对方点击后恰好断网，这个付款码可能已经计入次数却没有显示出来，需要重新创建分享。
+- 分享结束后密文立即删除，不含凭证的状态记录在 24 小时后删除。但 Cloudflare 的 SQLite Durable Objects 支持恢复到过去 30 天内的任意时间点，部署者在技术上仍可能恢复已删除的密文；没有分享链接就无法解密。
+
 ### Worker 如何获取付款码
 
 提交后，浏览器把完整链接发送给 Worker。Worker 会检查链接格式、域名和 `openid`，然后代表浏览器请求学校一卡通服务器：先访问首页取得会话 Cookie，再带着 Cookie 和钉钉的 `User-Agent` 请求付款页面。最后从学校返回的页面中解析二维码图片、付款码内容和余额，并返回给浏览器。Worker 对学校服务器请求设置了超时，并处理会话 Cookie 与重定向；它不会代替用户付款，也不会触发扣款，实际扣款只会在商户扫码后由学校系统处理。
@@ -396,13 +430,20 @@ Set Brightness                   → OldBrightness
 
 - 一卡通链接中的 `openid` 相当于凭证：拿到链接的人可能查看你的付款码并使用余额。不要把链接或 `openid` 发给他人、贴到 Issue、群聊或截图中。
 - 在线使用时，完整链接会发送到 `pay.yanhekt.org` 对应的 Worker，再由它请求学校服务器。请只使用你信任的部署；如果不希望把凭证交给第三方托管的 Worker，可以按下方说明自行部署，或继续使用 Apple 快捷指令。
-- 本仓库中的 Worker 代码不会主动保存或记录链接、`openid`，也不会把姓名或卡号返回给浏览器。浏览器的 **“记住链接”** 是单独的本地功能，只有主动开启才会将链接（及可选密钥）保存在当前设备。
+- 本仓库中的 Worker 代码不会记录链接、`openid`；除非你主动使用[分享付款码](#分享付款码)，也不会保存它们（分享时只临时保存加密后的 `openid`），也不会把姓名或卡号返回给浏览器。浏览器的 **“记住链接”** 是单独的本地功能，只有主动开启才会将链接（及可选密钥）保存在当前设备。
 - Worker 默认不要求访问密钥。自行部署并向他人开放时，建议设置 `ACCESS_KEY`，避免未经授权的人调用会请求学校服务器的接口。访问密钥应使用 Cloudflare Secret 保存，不要写进源码或公开分享。
 - 请求接口时优先使用 POST，避免把包含 `openid` 的完整链接放进地址栏、浏览器历史记录或代理访问日志。GET 方式仅适合你了解其隐私影响时使用。
 
 ### 自行部署 Worker
 
-`worker.js` 是单文件 Cloudflare Worker，可直接粘贴部署。你需要一个 Cloudflare 账号；部署自己的版本时，建议按以下步骤操作：
+同一个 `worker.js` 有两种部署方式，都需要一个 Cloudflare 账号：
+
+| 方式 | 需要命令行 | 分享付款码 |
+|---|---|---|
+| 粘贴部署 | 否 | 不可用（入口自动隐藏，其余功能完全相同） |
+| Wrangler 部署 | 是 | 可用 |
+
+#### 方式一：粘贴部署
 
 1. 在 Cloudflare 控制台进入 **Workers & Pages → Create → Hello World**，创建并部署一个 Worker。
 2. 打开 Worker 的代码编辑器，删除默认代码，将本仓库 [`worker.js`](worker.js) 的完整内容粘贴进去，再点 **Deploy**。
@@ -410,7 +451,45 @@ Set Brightness                   → OldBrightness
 4. 在 **Settings → Domains & Routes → Add → Custom domain** 绑定自己的域名。中国大陆网络通常无法访问 `workers.dev` 域名，因此需要使用自己的可访问域名。
 5. 访问 `https://你的域名/health`。返回 `{"ok":true}` 表示 Worker 已启动；这只检查 Worker 是否在线，不会测试学校服务器或某个一卡通链接。
 
-更新 Worker 时，用新版本 `worker.js` 替换已部署代码并重新 Deploy。自建部署的运行情况、域名可用性和访问密钥由部署者负责。
+更新 Worker 时，用新版本 `worker.js` 替换已部署代码并重新 Deploy。
+
+#### 方式二：Wrangler 部署（支持分享付款码）
+
+需要 Node.js 22 或更新版本，以及 [Wrangler](https://developers.cloudflare.com/workers/wrangler/install-and-update/) 4.107 或更新版本。
+
+```bash
+git clone https://github.com/bit-admin/bit-pay.git
+cd bit-pay
+cp wrangler.example.json wrangler.json   # 个人配置，已被 .gitignore 忽略
+npm test                                 # 运行测试，不需要安装依赖
+wrangler login
+wrangler deploy --dry-run                # 只检查，不上传
+wrangler deploy
+```
+
+首次部署后，按方式一的第 3、4 步设置 `ACCESS_KEY` 和自定义域名。密钥也可以用 `wrangler secret put ACCESS_KEY` 设置。
+
+`wrangler.json` 中的主要设置：
+
+| 设置 | 说明 |
+|---|---|
+| `name` | Worker 名称 |
+| `placement` | 让 Worker 在香港（`aws:ap-east-1`）附近运行，离位于北京的学校服务器更近 |
+| `keep_vars` | 保留在控制台设置的普通变量；Secret 类型的变量不受部署影响 |
+| `workers_dev` | 关闭 `*.workers.dev` 地址。没有自定义域名、想先试用时可改为 `true` |
+| `observability` | 关闭 Workers 日志 |
+| `durable_objects`、`exports` | 分享功能所需的存储。不需要分享功能时，在首次部署前删除这两项 |
+
+**已经用粘贴方式部署过？** 可以直接升级原来的 Worker，域名和密钥都会保留：
+
+1. 把 `wrangler.json` 的 `name` 改成控制台里**完全相同**的名称，否则会新建一个 Worker。
+2. 确认 `ACCESS_KEY` 的类型是 **Secret**。
+3. 不要在配置里添加 `routes`，自定义域名继续在控制台管理。
+4. 部署会覆盖线上代码和配置。如果在控制台里改过代码，请先备份；如果改过 `placement` 等设置，请同步到 `wrangler.json`。
+
+升级后请继续使用 Wrangler 部署，不要再回到控制台粘贴代码。
+
+自建部署的运行情况、域名可用性和访问密钥由部署者负责。
 
 ### HTTP API
 
@@ -425,6 +504,19 @@ Set Brightness                   → OldBrightness
 | `/code` | GET / POST | 纯文本 | 返回学校页面中解析到的付款码内容，可用于自行生成二维码。 |
 | `/balance` | GET / POST | 纯文本 | 返回余额数字，例如 `264.41`。 |
 | `/health` | GET | JSON | Worker 健康检查，正常时返回 `{"ok":true}`；不请求学校服务器。 |
+
+分享功能的路径（API 仅限本站页面同源调用，只接受 POST 和 JSON，请求体不超过 2 KB）：
+
+| 路径 | 方法 | 请求体 | 用途 |
+|---|---|---|---|
+| `/s#<密钥>` | GET | 无 | 对方使用的页面。`#` 后的内容不会随页面请求发给服务器。 |
+| `/m#<ID>.<管理令牌>` | GET | 无 | 分享者使用的管理页。 |
+| `/api/share` | POST | `id`、`iv`、`ct`、`policy`、`manageHash` | 创建分享。设置了 `ACCESS_KEY` 时须带 `X-Access-Key` 请求头。`openid` 已在浏览器内加密。 |
+| `/api/share/open` | POST | `secret` | 取码，不需要 `ACCESS_KEY`。返回 `ok`、`qr`、`fetchedAt`、`refreshAfter`、`sessionEndsAt`、`codesLeft`。 |
+| `/api/share/status` | POST | `id`、`manageToken` | 查询状态、结束原因、时间和已显示个数。 |
+| `/api/share/revoke` | POST | `id`、`manageToken` | 停止分享。 |
+
+`policy` 的取值范围：`openWithin` 300–86400 秒，`sessionSeconds` 60–600 秒，`maxCodes` 1–10，`closeOnDrop` 为布尔值。
 
 `/favicon.svg`、`/favicon.ico` 和 `/apple-touch-icon.png` 等路径提供网页图标，不需要提交一卡通链接。
 
@@ -459,6 +551,15 @@ GET 方便在地址栏测试，但完整链接会出现在 URL、浏览器历史
 | `UPSTREAM_UNREACHABLE`（HTTP 504） | Worker 在超时内无法连接学校服务器，通常是网络或上游服务暂时不可用；稍后重试。 |
 | `QR_IMAGE_NOT_FOUND` | 学校页面未提供二维码图片。若响应中仍能取得付款码内容，可改用 `/code` 并自行生成二维码。 |
 | `NOT_FOUND`、`METHOD_NOT_ALLOWED` | 请求路径不存在或 HTTP 方法不受支持；检查接口路径和上表中的方法。 |
+| `SHARE_DISABLED`（HTTP 501） | 此部署没有启用分享功能，需要用 Wrangler 部署。 |
+| `SHARE_NOT_FOUND`（HTTP 404） | 分享不存在、记录已清除，或管理链接不正确。 |
+| `SHARE_EXPIRED`（HTTP 410） | 没有在有效时间内点击显示付款码。请重新创建分享。 |
+| `SHARE_ENDED`、`SHARE_REVOKED`（HTTP 410） | 分享已结束（次数用完、到时间、余额减少或失败过多），或已被分享者停止。 |
+| `SHARE_IN_USE`（HTTP 403） | 分享已在另一个浏览器中打开。请回到原来的浏览器。 |
+| `SHARE_BUSY`（HTTP 409） | 正在取码或上次取码超时，稍等片刻再试。 |
+| `SHARE_UPSTREAM_ERROR`（HTTP 502） | 暂时无法从学校服务器获取付款码，不消耗次数，可以重试。 |
+| `SHARE_INVALID`（HTTP 422）、`INVALID_SHARE`（HTTP 400）、`SHARE_EXISTS`（HTTP 409） | 分享内容或参数不正确，请重新创建分享。 |
+| `FORBIDDEN_ORIGIN`（HTTP 403） | 分享接口不允许跨域调用。 |
 
 排查时请勿把真实一卡通链接、`openid`、付款码或访问密钥贴到 Issue 中。如问题持续存在，可以提交不含个人凭证的错误代码、HTTP 状态码和复现步骤。
 
