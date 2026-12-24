@@ -1409,8 +1409,8 @@ const SHARE_SECTION = `
           <select id="codes"><option>1</option><option>2</option><option>3</option><option>5</option><option>10</option></select>
         </div>
         <div class="switch-row" id="dropRow" hidden>
-          <label for="closeOnDrop">付款后自动结束<small>换新码时发现余额减少，就停止分享</small></label>
-          <span class="switch"><input id="closeOnDrop" type="checkbox" checked><span></span></span>
+          <label for="closeOnDrop">对方付款后不再显示新码<small>只想让对方付一次款时开启；如果要付多次，比如先打饭再买饮料，请保持关闭</small></label>
+          <span class="switch"><input id="closeOnDrop" type="checkbox"><span></span></span>
         </div>
       </details>
       <div class="alert">${icon('alert')}<span>对方在有效期内可以用你的余额付款，本工具无法限制金额。请只分享给你信任的人。</span></div>
