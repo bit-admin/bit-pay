@@ -29,7 +29,7 @@ test('创建：重复 ID 返回 409；字段严格校验', async () => {
   const bad = [
     { ...s.body, link: LINK }, { ...s.body, openid: OPENID }, { ...s.body, id: 'x' }, { ...s.body, iv: 'x' },
     { ...s.body, ct: 'a'.repeat(561) }, { ...s.body, manageHash: '' }, { ...s.body, policy: null }, null, [], 'x',
-    ...[{ validSeconds: 299 }, { validSeconds: 86401 }, { sessionSeconds: 60 }, { maxCodes: 0 },
+    ...[{ validSeconds: 299 }, { validSeconds: 7 * 86400 + 1 }, { sessionSeconds: 60 }, { maxCodes: 0 },
       { maxCodes: 11 }, { maxCodes: 1.5 }, { maxCodes: '3' }, { closeOnDrop: 1 }, { capCents: 0 }, { capCents: 1.5 }, { capCents: '1' }, { capCents: 1000001 }, { restoreLimit: true }, { restoreLimit: 1 }, { extra: 1 }]
       .map((c) => ({ ...s.body, policy: { ...POLICY, ...c } })),
   ];

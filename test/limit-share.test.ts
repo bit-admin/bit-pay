@@ -250,17 +250,36 @@ test('取码期间被停止：不返回二维码，限额随后恢复', async ()
   assert.deepEqual(limits(s), ['60.00', '200.00']);
 });
 
-test('临近零点或跨过零点时不出码', async () => {
+test('临近零点：还没用过的链接可以在零点后重试，按当天的消费计算', async () => {
   const s = await start({ validSeconds: 86400 });
   clock.set(Date.UTC(2026, 0, 1, 15, 58, 30));
-  assert.equal((await s.open()).data.error.code, 'SHARE_LIMIT_MIDNIGHT');
+  const r = await s.open();
+  assert.deepEqual([r.status, r.data.error.code], [409, 'SHARE_LIMIT_MIDNIGHT']);
   assert.equal(s.school.homeCalls, 0);
+  clock.advance(120);
+  assert.equal((await s.open()).status, 200);
+  assert.deepEqual(limits(s), ['30.00', '30.00']);
+});
+
+test('有效时间较长：上限只在首次取码当天有效，之后始终不再出码', async () => {
+  const s = await start({ validSeconds: 7 * 86400, maxCodes: 5 });
+  clock.advance(3 * 86400);
+  assert.deepEqual(limits(s), ['60.00', '200.00']); // 等待期间不调低
+  const { cookie } = await s.open();
+  assert.deepEqual(limits(s), ['30.00', '30.00']);
+  clock.advance(90);
+  await alarm(s);
+  for (const seconds of [86400, 2 * 86400]) { // 超过 24 小时后也不会重新计算总额
+    clock.advance(seconds);
+    assert.equal((await s.open(cookie)).data.error.code, 'SHARE_LIMIT_DAY_OVER');
+    assert.deepEqual(limits(s), ['60.00', '200.00']);
+  }
 
   const t = await start({ validSeconds: 86400, maxCodes: 10 });
   clock.set(Date.UTC(2026, 0, 1, 15, 57));
-  const { cookie } = await t.open();
-  clock.advance(240);
-  assert.equal((await t.open(cookie)).data.error.code, 'SHARE_LIMIT_MIDNIGHT');
+  const first = await t.open();
+  clock.advance(90);
+  assert.equal((await t.open(first.cookie)).data.error.code, 'SHARE_LIMIT_DAY_OVER');
 });
 
 test('没有设置上限的分享不读取也不修改限额', async () => {

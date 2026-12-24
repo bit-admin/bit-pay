@@ -150,6 +150,8 @@ main > .btn-secondary { background: var(--card); }
 .choices span { display: block; text-align: center; padding: 11px 0; border-radius: 12px; font-size: 15px;
                 background: var(--field); border: 1.5px solid transparent; }
 .choices input:checked + span { border-color: var(--accent); font-weight: 600; }
+.choices input:disabled { cursor: default; }
+.choices input:disabled + span { opacity: .4; }
 .choices input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 .more { margin-top: 18px; font-size: 15px; }
 .more summary { cursor: pointer; color: var(--sub); }

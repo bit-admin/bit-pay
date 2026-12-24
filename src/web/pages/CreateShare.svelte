@@ -12,6 +12,9 @@
   import { parseYuan, yuan } from '../lib/money.ts';
   import type { Session } from '../lib/session.ts';
 
+  const PERIODS = [[300, '5 分钟'], [900, '15 分钟'], [1800, '30 分钟'], [3600, '1 小时']] as const;
+  const LONG_PERIODS = [[6 * 3600, '6 小时'], [86400, '1 天'], [3 * 86400, '3 天'], [7 * 86400, '7 天']] as const;
+
   let { session }: { session: Session } = $props();
   let validSeconds = $state(900);
   let codes = $state(1);
@@ -24,6 +27,22 @@
   let result = $state<{ share: string; manage: string } | null>(null);
 
   let limits = $state<LimitInfo | null>(null);
+  let extended = false;
+  const long = $derived(LONG_PERIODS.some(([value]) => value === validSeconds));
+  const periodText = $derived([...PERIODS, ...LONG_PERIODS].find(([value]) => value === validSeconds)![1]);
+  // 链接的有效时间不能超过凭证
+  const openedAt = Date.now();
+  const tooLong = (value: number) => openedAt + value * 1000 > session.expiresAt;
+  const credentialEnd = $derived(new Date(session.expiresAt).toLocaleString('zh-CN', { dateStyle: 'long', timeStyle: 'short' }));
+
+  /** 从较短的时间改为较长时，采用建议的设置；之后仍可自行修改 */
+  function pickLong() {
+    if (extended) return;
+    extended = true;
+    codes = 1;
+    capped = true;
+  }
+
   const capCents = $derived(parseYuan(cap));
   const remaining = $derived(limits && left(limits));
   const warning = $derived(capped
@@ -93,15 +112,27 @@
   <form class="card" onsubmit={submit}>
     <p class="label" id="withinLabel">链接有效时间</p>
     <div class="choices" role="radiogroup" aria-labelledby="withinLabel">
-      {#each [[300, '5 分钟'], [900, '15 分钟'], [1800, '30 分钟'], [3600, '1 小时']] as const as [value, label] (value)}
-        <label><input type="radio" name="within" {value} bind:group={validSeconds}><span>{label}</span></label>
+      {#each PERIODS as [value, label] (value)}
+        <label><input type="radio" name="within" {value} bind:group={validSeconds} onchange={() => { extended = false; }}><span>{label}</span></label>
       {/each}
     </div>
     <p class="hint">
-      对方可在有效时间内随时获取付款码，{codes === 1 ? '仅限 1 个' : `最多 ${codes} 个`}。每个付款码显示后约 1 分钟内有效。
+      链接有效时间为 {periodText}，对方可在此期间随时获取付款码，{codes === 1 ? '仅限 1 个' : `最多 ${codes} 个`}。每个付款码显示后约 1 分钟内有效。
     </p>
     <details class="more">
       <summary>更多选项</summary>
+      <p class="label" id="longLabel">延长有效时间</p>
+      <div class="choices" role="radiogroup" aria-labelledby="longLabel">
+        {#each LONG_PERIODS as [value, label] (value)}
+          <label><input type="radio" name="within" {value} disabled={tooLong(value)} bind:group={validSeconds} onchange={pickLong}><span>{label}</span></label>
+        {/each}
+      </div>
+      {#if tooLong(LONG_PERIODS.at(-1)![0])}
+        <p class="hint">你的凭证将于 {credentialEnd} 到期，链接有效时间不能超过该时间。如需更长时间，请在设置中更换链接或有效期。</p>
+      {/if}
+      {#if long}
+        <Alert text="有效时间较长，链接在到期前始终可用于付款。建议仅提供 1 个付款码，并限制对方的消费金额。如不再需要，请及时在“分享”页面停止分享。" />
+      {/if}
       <div class="switch-row">
         <label for="codes">付款码数量<small>对方每次付款需要一个付款码，点击按钮后才会显示新的付款码</small></label>
         <select id="codes" bind:value={codes}>
@@ -124,8 +155,9 @@
       <div class="field"><input id="cap" type="text" inputmode="decimal" autocomplete="off" bind:value={cap} oninput={() => { error = ''; }}><label class="unit" for="cap">元</label></div>
       <p class="hint">
         {#if limits && capCents && capCents > limits.perPayment}你的每次限额是 {yuan(limits.perPayment)} 元，对方单次付款不能超过该限额。{/if}
-        {#if remaining !== null && capCents && capCents > remaining}你今日的剩余消费限额为 {yuan(remaining)} 元，对方的实际消费不能超过该金额。{/if}
+        {#if !long && remaining !== null && capCents && capCents > remaining}你今日的剩余消费限额为 {yuan(remaining)} 元，对方的实际消费不能超过该金额。{/if}
         此上限适用于全部付款的总和，而非单个付款码。例如，对方需要购买 25 元的餐食和 10 元的饮料，请填写 35。
+        {#if long && codes > 1}该上限仅在首次显示付款码的当天有效，剩余的付款码次日起无法使用。{/if}
       </p>
       <div class="switch-row">
         <label for="restoreLimit">付款码过期后恢复原限额<small>{restoreLimit

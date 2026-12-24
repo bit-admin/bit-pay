@@ -10,7 +10,7 @@
   import { keepAwake } from '../lib/device.ts';
 
   const QR_LIFETIME_MS = 60000;
-  const RETRYABLE = ['SHARE_BUSY', 'SHARE_LIMIT_BUSY', 'SHARE_UPSTREAM_ERROR', 'INTERNAL_ERROR', 'NETWORK'];
+  const RETRYABLE = ['SHARE_BUSY', 'SHARE_LIMIT_BUSY', 'SHARE_LIMIT_MIDNIGHT', 'SHARE_UPSTREAM_ERROR', 'INTERNAL_ERROR', 'NETWORK'];
   const secret = location.hash.slice(1);
   const complete = /^[A-Za-z0-9_-]{22}$/.test(secret);
 
@@ -31,6 +31,11 @@
   const seconds = (until: number) => Math.max(0, Math.ceil((until - now) / 1000));
   const left = $derived(seconds(clearAt));
   const remaining = $derived(seconds(endAt));
+  const remainingText = $derived.by(() => {
+    const [d, h, m, s] = [Math.floor(remaining / 86400), Math.floor(remaining / 3600) % 24, Math.floor(remaining / 60) % 60, remaining % 60];
+    const two = (n: number) => String(n).padStart(2, '0');
+    return d ? `${d} 天 ${h} 小时` : h ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
+  });
   const more = $derived(codesLeft > 0 && remaining > 0);
 
   /** 清除二维码，并允许屏幕熄灭 */
@@ -110,7 +115,7 @@
   <Alert text={error} />
   {#if phase === 'open' && received && more}
     <button class={['btn', qr && 'btn-secondary']} type="button" disabled={busy} onclick={load}>显示新的付款码</button>
-    <p class="meta center">还可显示 {codesLeft} 个 · 链接剩余有效时间 {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}</p>
+    <p class="meta center">还可显示 {codesLeft} 个 · 链接剩余有效时间 {remainingText}</p>
   {:else if phase === 'open' && !received && error}
     <button class="btn btn-secondary" type="button" onclick={load}>重试</button>
   {/if}

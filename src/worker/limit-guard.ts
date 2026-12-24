@@ -12,7 +12,7 @@ const PENDING_MS = 120000; // 已调低限额、但还没有显示付款码时�
 const RETRY_MS = 10000;
 const MAX_ATTEMPTS = 3;
 const MIDNIGHT_MARGIN_MS = 120000; // 每天限额在零点重置，临近零点不再出码
-const KEEP_MS = 7 * 86400000;
+const KEEP_MS = 7 * 86400000; // 不能短于分享的最长有效时间，否则同一个分享会重新计算总额
 const DAY_MS = 86400000;
 
 /** applied 已调低；restored 已恢复；failed 恢复失败；changed 用户自己改过；kept 按设置保持调低 */
@@ -46,7 +46,8 @@ const lower = (a: Limits, b: Limits): Limits => ({
   perPayment: Math.min(a.perPayment, b.perPayment), perDay: Math.min(a.perDay, b.perDay),
 });
 const changedError = () => new ApiError(410, 'SHARE_LIMIT_CHANGED', '付款码限额已被修改，请联系对方重新创建分享');
-const midnightError = () => new ApiError(410, 'SHARE_LIMIT_MIDNIGHT', '每天限额将在零点重置，请联系对方在零点后重新创建分享');
+const nextDayError = () => new ApiError(410, 'SHARE_LIMIT_DAY_OVER', '累计消费上限仅在首次显示付款码的当天有效，请联系对方重新创建分享');
+const midnightError = () => new ApiError(409, 'SHARE_LIMIT_MIDNIGHT', '每天限额即将在零点重置，请在零点后重试');
 
 export class LimitGuard {
   private storage: DurableObjectStorage;
@@ -103,14 +104,15 @@ export class LimitGuard {
 
   private async apply({ shareId, capCents, restore, openid, deadline }: ApplyRequest) {
     const now = Date.now();
-    if (DAY_MS - ((now + 8 * 3600000) % DAY_MS) < MIDNIGHT_MARGIN_MS) throw midnightError();
+    const nearMidnight = DAY_MS - ((now + 8 * 3600000) % DAY_MS) < MIDNIGHT_MARGIN_MS;
     const old = this.load();
     const mine = old?.shareId === shareId ? old : null;
+    const cap = old?.caps?.[shareId]; // 旧版本的记录没有 caps
+    if (cap && (nearMidnight || cap.day !== today(now))) throw nextDayError();
+    if (nearMidnight) throw midnightError();
     if (old && !mine && old.state === 'applied' && now < old.activeUntil) {
       throw new ApiError(409, 'SHARE_LIMIT_BUSY', '对方的另一个限额分享正在使用中，请稍后重试');
     }
-    const cap = old?.caps?.[shareId]; // 旧版本的记录没有 caps
-    if (cap && cap.day !== today(now)) throw midnightError();
     if (mine?.state === 'changed') throw changedError();
 
     const session = await openSession(openid, deadline);
@@ -134,7 +136,7 @@ export class LimitGuard {
       target = { perPayment: Math.min(capCents, original.perPayment, perDay), perDay };
     }
 
-    const caps = Object.fromEntries(Object.entries(old?.caps ?? {}).filter(([, c]) => now - c.at < DAY_MS));
+    const caps = Object.fromEntries(Object.entries(old?.caps ?? {}).filter(([, c]) => now - c.at < KEEP_MS));
     caps[shareId] = cap ?? { target, day: today(now), at: now };
 
     // 先记录再修改：即使修改时超时，之后也能恢复

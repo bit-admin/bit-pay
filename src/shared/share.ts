@@ -19,7 +19,7 @@ export interface Encrypted {
   ct: string;
 }
 
-export const POLICY_RANGES = { validSeconds: [300, 86400], maxCodes: [1, 10] } as const;
+export const POLICY_RANGES = { validSeconds: [300, 7 * 86400], maxCodes: [1, 10] } as const;
 
 export async function deriveShare(secret: Bytes): Promise<{ id: string; key: CryptoKey }> {
   const base = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveBits', 'deriveKey']);
