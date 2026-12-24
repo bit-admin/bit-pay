@@ -106,10 +106,10 @@
   {/if}
 
   <form class="card" novalidate onsubmit={submit}>
-    <label class="label" for="perPayment">新的每次限额（元）</label>
-    <div class="field"><input id="perPayment" type="text" inputmode="decimal" autocomplete="off" bind:value={perPayment} oninput={() => { saved = false; }}></div>
-    <label class="label" for="perDay">新的每天限额（元）</label>
-    <div class="field"><input id="perDay" type="text" inputmode="decimal" autocomplete="off" bind:value={perDay} oninput={() => { saved = false; }}></div>
+    <label class="label" for="perPayment">新的每次限额</label>
+    <div class="field"><input id="perPayment" type="text" inputmode="decimal" autocomplete="off" bind:value={perPayment} oninput={() => { saved = false; }}><label class="unit" for="perPayment">元</label></div>
+    <label class="label" for="perDay">新的每天限额</label>
+    <div class="field"><input id="perDay" type="text" inputmode="decimal" autocomplete="off" bind:value={perDay} oninput={() => { saved = false; }}><label class="unit" for="perDay">元</label></div>
     <p class="hint">每次最高 1000 元，每天最高 10000 元。</p>
     <Alert text={error} />
     {#if saved}<p class="hint success" role="status">已修改，并已向学校确认生效</p>{/if}

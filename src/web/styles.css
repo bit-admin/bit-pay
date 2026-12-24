@@ -55,6 +55,7 @@ body {
 .field input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent;
                color: var(--text); font: inherit; padding: 13px 0; }
 .field input::placeholder { color: var(--faint); }
+.unit { flex: none; padding-right: 8px; color: var(--sub); cursor: text; }
 .field-btn { border: 0; background: transparent; color: var(--sub); padding: 8px;
              border-radius: 8px; display: grid; place-items: center; cursor: pointer; }
 .field-btn:active { background: var(--line); }

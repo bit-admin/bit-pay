@@ -18,7 +18,7 @@
   let closeOnDrop = $state(false);
   let capped = $state(false);
   let cap = $state('30');
-  let restoreLimit = $state(false);
+  let restoreLimit = $state(true);
   let busy = $state(false);
   let error = $state('');
   let result = $state<{ share: string; manage: string } | null>(null);
@@ -117,8 +117,8 @@
       <span class="switch"><input id="capped" type="checkbox" bind:checked={capped}><span></span></span>
     </div>
     {#if capped}
-      <label class="label" for="cap">对方总共最多能花（元）</label>
-      <div class="field"><input id="cap" type="text" inputmode="decimal" autocomplete="off" bind:value={cap} oninput={() => { error = ''; }}></div>
+      <label class="label" for="cap">对方总共最多能花</label>
+      <div class="field"><input id="cap" type="text" inputmode="decimal" autocomplete="off" bind:value={cap} oninput={() => { error = ''; }}><label class="unit" for="cap">元</label></div>
       <p class="hint">
         {#if limits && capCents && capCents > limits.perPayment}你的每次限额是 {yuan(limits.perPayment)} 元，对方单次不能超过它。{/if}
         {#if remaining !== null && capCents && capCents > remaining}你今天只剩 {yuan(remaining)} 元 可付，对方最多只能花这么多。{/if}
