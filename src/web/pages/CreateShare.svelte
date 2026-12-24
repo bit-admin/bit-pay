@@ -1,0 +1,95 @@
+<script lang="ts">
+  import { b64u, randomBytes, sha256 } from '../../shared/encoding.ts';
+  import { encryptCredential, type SharePolicy } from '../../shared/share.ts';
+  import Alert from '../components/Alert.svelte';
+  import CopyField from '../components/CopyField.svelte';
+  import Icon from '../components/Icon.svelte';
+  import { asFailure, call, needsNewLink } from '../lib/api.ts';
+  import { app } from '../lib/app.svelte.ts';
+  import type { Session } from '../lib/session.ts';
+
+  let { session }: { session: Session } = $props();
+  let openWithin = $state(900);
+  let codes = $state(1);
+  let closeOnDrop = $state(false);
+  let busy = $state(false);
+  let error = $state('');
+  let result = $state<{ share: string; manage: string } | null>(null);
+
+  async function submit(e: SubmitEvent) {
+    e.preventDefault();
+    error = '';
+    const policy: SharePolicy = { openWithin, sessionSeconds: codes * 60, maxCodes: codes, closeOnDrop: codes > 1 && closeOnDrop };
+    if (Date.now() + (policy.openWithin + policy.sessionSeconds) * 1000 > session.expiresAt) {
+      error = '你的凭证会在分享结束前到期，请先在设置中更换链接或有效期';
+      return;
+    }
+    busy = true;
+    try {
+      const secret = randomBytes(16);
+      const manage = randomBytes(16);
+      const { id, iv, ct } = await encryptCredential(session.credential, policy, secret);
+      await call('/api/share', { id, iv, ct, policy, manageHash: await sha256(manage) }, session.accessKey);
+      result = { share: `${location.origin}/s#${b64u(secret)}`, manage: `${location.origin}/m#${id}.${b64u(manage)}` };
+    } catch (err) {
+      const failure = asFailure(err);
+      if (needsNewLink(failure.code)) app.signOut(failure.message);
+      else error = failure.message;
+    } finally {
+      busy = false;
+    }
+  }
+
+  const send = () => navigator.share({ title: '付款码', url: result!.share }).catch(() => {});
+</script>
+
+<div class="bar">
+  <button class="icon-btn" type="button" aria-label="返回" onclick={() => app.go('/', true)}><Icon name="back" /></button>
+  <span class="bar-title">分享付款码</span>
+  <span class="spacer"></span>
+</div>
+
+{#if result}
+  <div class="card">
+    <CopyField title="分享链接" value={result.share} copied="已复制分享链接，可以发给对方"
+               hint="发给对方。请让对方到收银台前再点击显示。" />
+    {#if 'share' in navigator}
+      <button class="btn btn-secondary" type="button" onclick={send}><Icon name="share" />发送给对方</button>
+    {/if}
+    <CopyField title="管理链接" value={result.manage} copied="已复制管理链接，请自己保留"
+               hint="自己保留，不要发给对方。可以查看状态或随时停止分享；离开本页后无法找回。" />
+    <a class="btn btn-secondary" href={result.manage} target="_blank" rel="noopener">查看或停止分享</a>
+    <button class="btn btn-secondary" type="button" onclick={() => { result = null; }}>再创建一个</button>
+  </div>
+{:else}
+  <form class="card" onsubmit={submit}>
+    <p class="desc">生成一个临时链接，对方点击按钮后可以看到你的付款码，但看不到你的一卡通链接和余额。</p>
+    <p class="label" id="withinLabel">链接有效时间</p>
+    <div class="choices" role="radiogroup" aria-labelledby="withinLabel">
+      {#each [[300, '5 分钟'], [900, '15 分钟'], [1800, '30 分钟'], [3600, '1 小时']] as const as [value, label] (value)}
+        <label><input type="radio" name="within" {value} bind:group={openWithin}><span>{label}</span></label>
+      {/each}
+    </div>
+    <p class="hint">
+      对方需在 {openWithin / 60} 分钟内点击显示，{codes === 1 ? '只能显示 1 个付款码。' : `之后约 ${codes} 分钟内最多显示 ${codes} 个付款码。`}
+    </p>
+    <details class="more">
+      <summary>更多选项</summary>
+      <div class="switch-row">
+        <label for="codes">付款码个数<small>每个码约 1 分钟内有效，多个码会自动换新</small></label>
+        <select id="codes" bind:value={codes}>
+          {#each [1, 2, 3, 5, 10] as n (n)}<option value={n}>{n}</option>{/each}
+        </select>
+      </div>
+      {#if codes > 1}
+        <div class="switch-row">
+          <label for="closeOnDrop">对方付款后不再显示新码<small>只想让对方付一次款时开启；如果要付多次，例如分别购买餐食和饮料，请保持关闭</small></label>
+          <span class="switch"><input id="closeOnDrop" type="checkbox" bind:checked={closeOnDrop}><span></span></span>
+        </div>
+      {/if}
+    </details>
+    <Alert text="对方在有效期内可以用你的余额付款，本工具无法限制金额。请只分享给你信任的人。" />
+    {#if error}<p class="hint error" role="alert">{error}</p>{/if}
+    <button class="btn gap-top" type="submit" disabled={busy}>{busy ? '正在创建…' : '创建分享链接'}</button>
+  </form>
+{/if}

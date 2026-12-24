@@ -1,2 +1,44 @@
-<!-- 占位页面：引导、付款码和设置页面在下一步实现 -->
-<main><h1>BIT 付款码</h1></main>
+<script lang="ts">
+  import Icon from './components/Icon.svelte';
+  import Sprite from './components/Sprite.svelte';
+  import { app, type Route } from './lib/app.svelte.ts';
+  import CreateShare from './pages/CreateShare.svelte';
+  import Onboarding from './pages/Onboarding.svelte';
+  import Pay from './pages/Pay.svelte';
+  import Settings from './pages/Settings.svelte';
+
+  const TABS: { route: Route; icon: string; label: string }[] = [
+    { route: '/', icon: 'qr', label: '付款码' },
+    { route: '/settings', icon: 'settings', label: '设置' },
+  ];
+  const tabs = $derived(app.session !== null && TABS.some((t) => t.route === app.route));
+
+  function open(e: MouseEvent, route: Route) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    app.go(route);
+  }
+</script>
+
+<Sprite />
+<main class={{ 'with-tabs': tabs }}>
+  {#if !app.session || app.route === '/link'}
+    <Onboarding />
+  {:else if app.route === '/settings'}
+    <Settings session={app.session} />
+  {:else if app.route === '/share'}
+    <CreateShare session={app.session} />
+  {:else}
+    <Pay session={app.session} />
+  {/if}
+</main>
+
+{#if tabs}
+  <nav class="tabs" aria-label="主导航">
+    {#each TABS as t (t.route)}
+      <a href={t.route} aria-current={app.route === t.route ? 'page' : undefined} onclick={(e) => open(e, t.route)}>
+        <Icon name={t.icon} />{t.label}
+      </a>
+    {/each}
+  </nav>
+{/if}
