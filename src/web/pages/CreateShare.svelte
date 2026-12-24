@@ -43,7 +43,7 @@
     error = '';
     const policy: SharePolicy = { openWithin, sessionSeconds: codes * 60, maxCodes: codes, closeOnDrop: codes > 1 && closeOnDrop,
       capCents: capped ? capCents : null, restoreLimit: capped && restoreLimit };
-    if (capped && (!capCents || capCents > MAX_PER_DAY)) { error = '请输入对方最多能花的金额，最多两位小数'; return; }
+    if (capped && (!capCents || capCents > MAX_PER_DAY)) { error = '请输入所有付款合计的最高金额，最多两位小数'; return; }
     if (Date.now() + (policy.openWithin + policy.sessionSeconds) * 1000 > session.expiresAt) {
       error = '你的凭证会在分享结束前到期，请先在设置中更换链接或有效期';
       return;
@@ -117,12 +117,12 @@
       <span class="switch"><input id="capped" type="checkbox" bind:checked={capped}><span></span></span>
     </div>
     {#if capped}
-      <label class="label" for="cap">对方总共最多能花</label>
+      <label class="label" for="cap">所有付款合计最多</label>
       <div class="field"><input id="cap" type="text" inputmode="decimal" autocomplete="off" bind:value={cap} oninput={() => { error = ''; }}><label class="unit" for="cap">元</label></div>
       <p class="hint">
         {#if limits && capCents && capCents > limits.perPayment}你的每次限额是 {yuan(limits.perPayment)} 元，对方单次不能超过它。{/if}
         {#if remaining !== null && capCents && capCents > remaining}你今天只剩 {yuan(remaining)} 元 可付，对方最多只能花这么多。{/if}
-        多个付款码共用这个金额。
+        这是总额，不是每个付款码的限额。例如让对方买 25 元的餐食和 10 元的饮料，请填 35。
       </p>
       <div class="switch-row">
         <label for="restoreLimit">结束后恢复原来的限额<small>{restoreLimit
