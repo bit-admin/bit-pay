@@ -78,7 +78,7 @@
 {#if result}
   <div class="card">
     <CopyField title="分享链接" value={result.share} copied="已复制分享链接，可以发送给对方"
-               hint="请将此链接发送给对方，并提醒对方到达收银台后再点击显示。离开本页后无法再次查看此链接。" />
+               hint="请将此链接发送给对方，并提醒对方到达收银台后再点击显示。此链接只会显示一次。" />
     {#if 'share' in navigator}
       <button class="btn btn-secondary" type="button" onclick={send}><Icon name="share" />发送给对方</button>
     {/if}
