@@ -2,6 +2,7 @@
   import Icon from './components/Icon.svelte';
   import Sprite from './components/Sprite.svelte';
   import { app, type Route } from './lib/app.svelte.ts';
+  import Bills from './pages/Bills.svelte';
   import CreateShare from './pages/CreateShare.svelte';
   import Onboarding from './pages/Onboarding.svelte';
   import Pay from './pages/Pay.svelte';
@@ -9,6 +10,7 @@
 
   const TABS: { route: Route; icon: string; label: string }[] = [
     { route: '/', icon: 'qr', label: '付款码' },
+    { route: '/bills', icon: 'list', label: '账单' },
     { route: '/settings', icon: 'settings', label: '设置' },
   ];
   const tabs = $derived(app.session !== null && TABS.some((t) => t.route === app.route));
@@ -24,6 +26,8 @@
 <main class={{ 'with-tabs': tabs }}>
   {#if !app.session || app.route === '/link'}
     <Onboarding />
+  {:else if app.route === '/bills'}
+    <Bills session={app.session} />
   {:else if app.route === '/settings'}
     <Settings session={app.session} />
   {:else if app.route === '/share'}

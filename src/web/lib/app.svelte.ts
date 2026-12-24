@@ -1,8 +1,8 @@
 // 主应用的状态：登录信息和当前页面
 import { clearSession, loadSession, removeLegacyLink, saveSession, type Session } from './session.ts';
 
-export type Route = '/' | '/settings' | '/share' | '/link';
-const ROUTES: readonly string[] = ['/', '/settings', '/share', '/link'];
+export type Route = '/' | '/bills' | '/settings' | '/share' | '/link';
+const ROUTES: readonly string[] = ['/', '/bills', '/settings', '/share', '/link'];
 
 // 浏览器禁止存储时，访问 localStorage 本身就会抛出异常
 const store = (): Storage | null => {

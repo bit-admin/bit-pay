@@ -58,7 +58,7 @@ test('付款码：用凭证获取；openid 失效、凭证被改动或到期时�
   const card = async (c: unknown) => json(await post(e, '/api/card', { credential: c }));
 
   const ok = await card(credential);
-  assert.deepEqual(Object.keys(ok.data), ['ok', 'balance', 'code', 'qr', 'fetchedAt', 'refreshAfter']);
+  assert.deepEqual(Object.keys(ok.data), ['ok', 'balance', 'code', 'qr', 'fetchedAt', 'refreshAfter', 'ticket']);
   assert.deepEqual([ok.data.balance, ok.data.code, ok.data.qr], ['100.00', CODE, `data:image/png;base64,${QR}`]);
 
   const flipped = credential.slice(0, 30) + (credential[30] === 'A' ? 'B' : 'A') + credential.slice(31);

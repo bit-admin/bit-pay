@@ -1,4 +1,5 @@
 // 请求学校一卡通服务器。openid 是凭证：不要写进日志或错误信息。
+import { addDays, daysBetween } from '../shared/dates.ts';
 import { HOST } from '../shared/link.ts';
 import { ApiError } from './errors.ts';
 
@@ -12,6 +13,8 @@ export interface Card {
   code: string | null;
   balance: string | null;
   fetchedAt: string;
+  /** 学校会话；不要返回给浏览器 */
+  jar: Jar;
 }
 
 /** 访问首页，建立会话（JSESSIONID）。openid 无效时，学校返回 200 和“校园卡绑定”页面 */
@@ -47,7 +50,7 @@ export async function fetchCard(openid: string, deadline = Infinity): Promise<Ca
   if (!card.qrBase64 && !card.code) {
     throw new ApiError(502, 'QR_NOT_FOUND', '没有获取到付款码，请稍后再试');
   }
-  return { ...card, fetchedAt: new Date().toISOString() };
+  return { ...card, fetchedAt: new Date().toISOString(), jar };
 }
 
 const unreachable = () => new ApiError(504, 'UPSTREAM_UNREACHABLE', '无法连接学校服务器（超时或网络错误）');
@@ -56,31 +59,37 @@ async function readText(res: Response): Promise<string> {
   return res.text().catch(() => { throw unreachable(); });
 }
 
-/** 手动处理 Cookie 和重定向（Workers 的 fetch 不会自动保存 Cookie），并且只访问学校域名 */
+/** 发送一个请求并保存 Cookie（Workers 的 fetch 不会自动保存）；不跟随重定向 */
+async function send(url: string, jar: Jar, deadline: number, json?: unknown): Promise<Response> {
+  const headers = new Headers({ 'User-Agent': UA, Accept: json === undefined ? 'text/html,*/*' : 'application/json' });
+  if (jar.size) headers.set('Cookie', [...jar].map(([k, v]) => `${k}=${v}`).join('; '));
+  if (json !== undefined) headers.set('Content-Type', 'application/json');
+
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      headers,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(Math.max(0, Math.min(UPSTREAM_TIMEOUT_MS, deadline - Date.now()))),
+      ...(json !== undefined && { method: 'POST', body: JSON.stringify(json) }),
+    });
+  } catch {
+    throw unreachable();
+  }
+
+  for (const cookie of res.headers.getSetCookie()) {
+    const pair = cookie.split(';', 1)[0]!;
+    const eq = pair.indexOf('=');
+    if (eq > 0) jar.set(pair.slice(0, eq).trim(), pair.slice(eq + 1).trim());
+  }
+  return res;
+}
+
+/** 请求页面，手动跟随重定向，并且只访问学校域名 */
 async function fetchWithJar(startUrl: string, jar: Jar, deadline: number, maxRedirects = 5): Promise<Response> {
   let current = startUrl;
-
   for (let i = 0; i <= maxRedirects; i++) {
-    const headers = new Headers({ 'User-Agent': UA, Accept: 'text/html,*/*' });
-    if (jar.size) headers.set('Cookie', [...jar].map(([k, v]) => `${k}=${v}`).join('; '));
-
-    let res: Response;
-    try {
-      res = await fetch(current, {
-        headers,
-        redirect: 'manual',
-        signal: AbortSignal.timeout(Math.max(0, Math.min(UPSTREAM_TIMEOUT_MS, deadline - Date.now()))),
-      });
-    } catch {
-      throw unreachable();
-    }
-
-    for (const cookie of res.headers.getSetCookie()) {
-      const pair = cookie.split(';', 1)[0]!;
-      const eq = pair.indexOf('=');
-      if (eq > 0) jar.set(pair.slice(0, eq).trim(), pair.slice(eq + 1).trim());
-    }
-
+    const res = await send(current, jar, deadline);
     if (![301, 302, 303, 307, 308].includes(res.status)) return res;
     const location = res.headers.get('Location');
     if (!location) return res;
@@ -91,6 +100,90 @@ async function fetchWithJar(startUrl: string, jar: Jar, deadline: number, maxRed
     current = next.href;
   }
   throw new ApiError(502, 'TOO_MANY_REDIRECTS', '重定向次数过多');
+}
+
+/** 请求学校的 JSON 接口。会话失效时学校返回重定向，这里一律视为错误 */
+async function fetchJson(url: string, jar: Jar, json?: unknown): Promise<any> {
+  const res = await send(url, jar, Infinity, json);
+  const text = await readText(res);
+  let data: any = null;
+  try { data = JSON.parse(text); } catch { /* 下面统一处理 */ }
+  if (!res.ok || data?.success !== true) {
+    throw new ApiError(502, 'UPSTREAM_ERROR', '学校服务器没有返回有效结果，请稍后再试');
+  }
+  return data.resultData;
+}
+
+export type PayStatus =
+  | { status: 'paid'; cents: number | null }
+  | { status: 'unused' | 'expired' }
+  | { status: 'failed'; message: string };
+
+/** 状态码来自学校的 qrcode.js：1 成功，2 已使用，3 过期，4 非法，5 未使用，6 余额不足，7 其它异常 */
+export async function fetchPayStatus(openid: string, code: string, jar: Jar): Promise<PayStatus> {
+  const data = await fetchJson(
+    `https://${HOST}/virtualcard/queryOrderStatus?paycode=${encodeURIComponent(code)}&openid=${encodeURIComponent(openid)}`, jar);
+  switch (String(data?.status)) {
+    case '1': {
+      const cents = /^-?\d{1,9}$/.test(String(data.txamt)) ? Math.abs(Number(data.txamt)) : null; // 单位是分
+      return { status: 'paid', cents };
+    }
+    case '2': return { status: 'failed', message: '付款码已使用，请在账单中核对' };
+    case '3': return { status: 'expired' };
+    case '4': return { status: 'failed', message: '付款码无效' };
+    case '5': return { status: 'unused' };
+    case '6': return { status: 'failed', message: '余额不足' };
+    default: return { status: 'failed', message: '付款失败，请在账单中核对' };
+  }
+}
+
+export interface Transaction {
+  id: string;
+  merchant: string;
+  type: string;
+  /** 支出为负，收入为正；单位是分 */
+  cents: number;
+  /** 北京时间，YYYY-MM-DD HH:mm:ss */
+  time: string;
+}
+
+const MAX_ROWS = 100; // 学校一次最多返回 100 条（最新的），而且不提示
+
+/** 查询流水，按时间从新到旧。调用前须检查日期范围 */
+export async function fetchTransactions(openid: string, from: string, to: string) {
+  const jar: Jar = new Map();
+  await openHome(openid, jar, Infinity);
+  let complete = true;
+
+  const query = async (beginDate: string, endDate: string): Promise<any[]> => {
+    const rows = await fetchJson(
+      `https://${HOST}/selftrade/queryCardSelfTradeList?openid=${encodeURIComponent(openid)}`, jar,
+      { beginDate, endDate, tradeType: '-1', openid, idserialOther: '', chooseZH: '1' }) ?? [];
+    if (!Array.isArray(rows)) throw new ApiError(502, 'UPSTREAM_ERROR', '学校服务器没有返回有效结果，请稍后再试');
+    if (rows.length < MAX_ROWS) return rows;
+    const days = daysBetween(beginDate, endDate);
+    if (days === 0) { complete = false; return rows; }
+    // 达到上限说明可能不完整：分成两段分别查询
+    const middle = addDays(beginDate, Math.floor(days / 2));
+    return [...await query(addDays(middle, 1), endDate), ...await query(beginDate, middle)];
+  };
+
+  const items = (await query(from, to)).map(parseTransaction).filter((t) => t !== null);
+  return { items: items.sort((a, b) => (a.time < b.time ? 1 : a.time > b.time ? -1 : 0)), complete };
+}
+
+function parseTransaction(row: any): Transaction | null {
+  const amount = /^([+-]?)(\d{1,9})(?:\.(\d{1,2}))?$/.exec(String(row?.txamt ?? '').trim());
+  if (!amount || typeof row.txdate !== 'string') return null;
+  const cents = Number(amount[2]) * 100 + Number((amount[3] ?? '').padEnd(2, '0'));
+  const type = String(row.txname ?? '').trim();
+  return {
+    id: String(row.journo ?? ''),
+    merchant: String(row.mername ?? '').trim() || type || '未知商户',
+    type,
+    cents: amount[1] === '-' ? -cents : cents,
+    time: row.txdate,
+  };
 }
 
 /** 首页：余额，以及姓名的最后一个字（如“*三”）。完整姓名和学号不会离开这个函数 */
@@ -105,7 +198,7 @@ export function parseHomeHtml(html: string): { balance: string | null; nameHint:
  * 付款页：只提取二维码、付款码内容和余额。
  * <input id="code"> 的值就是二维码图片里编码的字符串，两者任一存在即可。
  */
-export function parseCardHtml(html: string): Omit<Card, 'fetchedAt'> {
+export function parseCardHtml(html: string): Omit<Card, 'fetchedAt' | 'jar'> {
   const qr = /data:image\/png;base64,([A-Za-z0-9+/=\s]+)/.exec(html);
   const code =
     /<input[^>]*\bid=["']code["'][^>]*\bvalue=["']([0-9A-Za-z]+)["']/i.exec(html) ??

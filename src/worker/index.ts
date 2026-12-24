@@ -3,12 +3,14 @@
  * 所有 /api 接口仅限本站页面同源调用。openid 是凭证：不要写进日志或错误信息。
  */
 import { Hono } from 'hono';
+import { rangeError } from '../shared/dates.ts';
 import { parseLink } from '../shared/link.ts';
 import { seal, unseal } from './credential.ts';
 import type { Env } from './env.ts';
 import { ApiError } from './errors.ts';
 import { checkAccessKey, hasExactly, readJson } from './http.ts';
-import { fetchAccount, fetchCard } from './school.ts';
+import { issueTicket, payStatus } from './pay-status.ts';
+import { fetchAccount, fetchCard, fetchTransactions } from './school.ts';
 import { REFRESH_SECONDS, shareCreate, shareManage, shareOpen } from './share.ts';
 
 export { ShareSession } from './share-session.ts';
@@ -53,7 +55,8 @@ app.post('/api/card', async (c) => {
   checkAccessKey(c.req.raw, c.env.ACCESS_KEY);
   const body = await readJson(c.req.raw);
   if (!hasExactly(body, ['credential'])) throw new ApiError(400, 'BAD_REQUEST', '请求参数不正确');
-  const card = await fetchCard(await unseal(c.env.SEAL_KEY, body.credential));
+  const openid = await unseal(c.env.SEAL_KEY, body.credential);
+  const card = await fetchCard(openid);
   return c.json({
     ok: true,
     balance: card.balance,
@@ -61,7 +64,26 @@ app.post('/api/card', async (c) => {
     qr: card.qrBase64 ? `data:image/png;base64,${card.qrBase64}` : null,
     fetchedAt: card.fetchedAt,
     refreshAfter: REFRESH_SECONDS,
+    ticket: await issueTicket(c.env.SEAL_KEY, openid, card),
   });
+});
+
+/** 查询一个付款码的付款结果；ticket 随付款码一起返回 */
+app.post('/api/pay-status', async (c) => {
+  checkAccessKey(c.req.raw, c.env.ACCESS_KEY);
+  const body = await readJson(c.req.raw);
+  if (!hasExactly(body, ['ticket'])) throw new ApiError(400, 'BAD_REQUEST', '请求参数不正确');
+  return c.json({ ok: true, ...await payStatus(c.env.SEAL_KEY, body.ticket) });
+});
+
+app.post('/api/transactions', async (c) => {
+  checkAccessKey(c.req.raw, c.env.ACCESS_KEY);
+  const body = await readJson(c.req.raw);
+  if (!hasExactly(body, ['credential', 'from', 'to'])) throw new ApiError(400, 'BAD_REQUEST', '请求参数不正确');
+  const openid = await unseal(c.env.SEAL_KEY, body.credential);
+  const message = rangeError(body.from, body.to);
+  if (message) throw new ApiError(400, 'INVALID_RANGE', message);
+  return c.json({ ok: true, ...await fetchTransactions(openid, body.from as string, body.to as string) });
 });
 
 app.post('/api/share', async (c) => {

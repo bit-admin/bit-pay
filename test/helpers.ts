@@ -73,13 +73,27 @@ export function mockSchool() {
   const school = {
     balance: '100.00' as string | null, fail: false, html: null as string | null, home: HOME,
     hook: null as null | (() => unknown), calls: 0, homeCalls: 0,
+    order: { status: '5' } as Record<string, unknown>, orderCalls: [] as { paycode: string | null; cookie: string | null }[],
+    rows: [] as Record<string, unknown>[], queries: [] as { beginDate: string; endDate: string }[],
   };
-  globalThis.fetch = async (url) => {
+  globalThis.fetch = async (url, init) => {
     const u = new URL(String(url));
     if (u.hostname !== 'dkykt.info.bit.edu.cn') throw new Error('unexpected host');
     if (u.pathname === '/home/openHomePage') {
       school.homeCalls++;
       return new Response(school.home, { headers: { 'Set-Cookie': 'JSESSIONID=x; Path=/' } });
+    }
+    if (u.pathname === '/virtualcard/queryOrderStatus') {
+      school.orderCalls.push({ paycode: u.searchParams.get('paycode'), cookie: new Headers(init?.headers).get('Cookie') });
+      if (school.fail) return new Response(null, { status: 302, headers: { Location: '/errorPage' } });
+      return Response.json({ success: true, resultData: school.order });
+    }
+    if (u.pathname === '/selftrade/queryCardSelfTradeList') {
+      const q = JSON.parse(String(init?.body));
+      school.queries.push({ beginDate: q.beginDate, endDate: q.endDate });
+      if (school.fail) return Response.json({ success: false, message: OPENID });
+      const rows = school.rows.filter((r) => String(r.txdate).slice(0, 10) >= q.beginDate && String(r.txdate).slice(0, 10) <= q.endDate);
+      return Response.json({ success: true, resultData: rows.slice(0, 100) }); // 与学校一样，超过 100 条时不提示
     }
     school.calls++;
     if (school.hook) await school.hook();
