@@ -9,7 +9,7 @@ const aad = (purpose: Purpose) => utf8(`bit-pay-${purpose}-v1`);
 
 async function sealKey(secret: string | undefined, purpose: Purpose): Promise<CryptoKey> {
   if (!secret || secret.length < 32) {
-    throw new ApiError(500, 'SEAL_KEY_MISSING', '部署者没有设置 SEAL_KEY（至少 32 个字符）');
+    throw new ApiError(500, 'SEAL_KEY_MISSING', '部署者未设置 SEAL_KEY（至少 32 个字符）');
   }
   const base = await crypto.subtle.importKey('raw', utf8(secret), 'HKDF', false, ['deriveKey']);
   return crypto.subtle.deriveKey(

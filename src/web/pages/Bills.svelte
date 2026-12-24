@@ -136,7 +136,7 @@
     </div>
   {/if}
 
-  {#if !complete}<Alert text="某一天的记录太多，学校没有全部返回，以上统计可能不完整。" />{/if}
+  {#if !complete}<Alert text="单日记录过多，学校服务器未返回全部记录，以上统计可能不完整。" />{/if}
   {#each days as [date, list] (date)}
     <h2 class="day">{dayLabel(date)}</h2>
     <ul class="txs">
@@ -148,7 +148,7 @@
       {/each}
     </ul>
   {:else}
-    <p class="meta center">没有记录</p>
+    <p class="meta center">暂无记录</p>
   {/each}
 {/if}
 

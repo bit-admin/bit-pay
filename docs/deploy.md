@@ -40,9 +40,9 @@ npm run deploy                           # 测试、检查、构建并部署
 | 设置 | 说明 |
 |---|---|
 | `name` | Worker 名称 |
-| `placement` | 让 Worker 在香港（`aws:ap-east-1`）附近运行，离位于北京的学校服务器更近 |
+| `placement` | 让 Worker 在香港（`aws:ap-east-1`）附近运行，以缩短与北京学校服务器之间的距离 |
 | `keep_vars` | 保留在控制台设置的普通变量；Secret 类型的变量不受部署影响 |
-| `workers_dev` | 关闭 `*.workers.dev` 地址。没有自定义域名、想先试用时可改为 `true` |
+| `workers_dev` | 关闭 `*.workers.dev` 地址。如需在未绑定自定义域名时试用，可改为 `true` |
 | `observability` | 关闭 Workers 日志 |
 | `durable_objects`、`exports` | 分享功能和限额分享所需的存储 |
 | `assets` | 构建后的网页文件 |
@@ -55,7 +55,7 @@ npm run deploy                           # 测试、检查、构建并部署
 1. 把 `wrangler.json` 的 `name` 改成控制台里**完全相同**的名称，否则会新建一个 Worker。
 2. 确认 `ACCESS_KEY`（如果有）的类型是 **Secret**，并按上面的步骤设置 `SEAL_KEY`。
 3. 不要在配置里添加 `routes`，自定义域名继续在控制台管理。
-4. 部署会覆盖线上代码和配置。如果在控制台里改过代码，请先备份；如果改过 `placement` 等设置，请同步到 `wrangler.json`。
+4. 部署会覆盖线上代码和配置。如果曾在控制台中修改代码，请先备份；如果曾修改 `placement` 等设置，请同步到 `wrangler.json`。
 
 升级后请继续使用 Wrangler 部署，不要再回到控制台粘贴代码。
 

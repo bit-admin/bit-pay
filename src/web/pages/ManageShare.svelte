@@ -32,15 +32,15 @@
   const LIMIT_STATES = {
     applied: '已临时调低',
     restored: '已恢复',
-    failed: '没有恢复成功，请在“设置 → 付款码限额”中恢复',
-    changed: '你修改过限额，没有自动恢复',
-    kept: '保持调低，可在“设置 → 付款码限额”中恢复',
+    failed: '自动恢复未成功，请在“设置 → 付款码限额”中手动恢复',
+    changed: '限额已被修改，未自动恢复',
+    kept: '未恢复，可在“设置 → 付款码限额”中手动恢复',
   };
   const parts = location.hash.slice(1).split('.');
   const complete = parts.length === 2 && parts.every((p) => /^[A-Za-z0-9_-]{22}$/.test(p));
 
   let status = $state<Status | null>(null);
-  let error = $state(complete ? '' : '管理链接不完整，请使用创建分享时得到的完整链接');
+  let error = $state(complete ? '' : '管理链接不完整，请使用创建分享时生成的完整链接');
   let finished = $state(!complete);
   let ended = $state(false);
   let revoking = $state(false);
@@ -50,7 +50,7 @@
 
   const time = (iso: string) => new Date(iso).toLocaleString('zh-CN', { hour12: false });
   const stateText = (d: Status) => d.state === 'waiting' ? '等待对方打开' : d.state === 'active' ? '对方正在使用'
-    : REASONS[d.endReason ?? ''] ?? (d.sessionStartedAt ? '已结束：到达时间上限' : '已过期：对方没有按时打开');
+    : REASONS[d.endReason ?? ''] ?? (d.sessionStartedAt ? '已结束：已达到时间上限' : '已过期：对方未在有效时间内打开');
 
   async function run(op: 'status' | 'revoke') {
     const mine = ++seq;
@@ -93,7 +93,7 @@
         <dt>状态</dt><dd>{stateText(status)}</dd>
         <dt>已显示付款码</dt><dd>{status.codesUsed} / {status.maxCodes}</dd>
         {#if status.capCents !== null}
-          <dt>所有付款合计最多</dt><dd>{yuan(status.capCents)} 元</dd>
+          <dt>累计消费上限</dt><dd>{yuan(status.capCents)} 元</dd>
           {#if status.limitState}<dt>付款码限额</dt><dd>{LIMIT_STATES[status.limitState]}</dd>{/if}
         {/if}
         <dt>创建时间</dt><dd>{time(status.createdAt)}</dd>
@@ -106,7 +106,7 @@
       {#if !ended}
         <button class="btn btn-danger" type="button" disabled={revoking} onclick={() => run('revoke')}>立即停止分享</button>
       {/if}
-      <p class="hint">停止后，已经显示的付款码在约一分钟内可能仍然有效。</p>
+      <p class="hint">停止分享后，已显示的付款码可能仍有约 1 分钟有效。</p>
     </section>
   {/if}
   {#if loading}<p class="meta">正在获取…</p>{/if}

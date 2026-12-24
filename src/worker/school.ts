@@ -45,7 +45,7 @@ export async function fetchAccount(openid: string) {
   const { ok, html } = await openHome(openid, new Map(), Infinity);
   const account = parseHomeHtml(html);
   if (!ok || account.balance === null) {
-    throw new ApiError(502, 'UPSTREAM_ERROR', '学校服务器返回了无法识别的内容，请稍后再试');
+    throw new ApiError(502, 'UPSTREAM_ERROR', '学校服务器返回了无法识别的内容，请稍后重试');
   }
   return account;
 }
@@ -61,7 +61,7 @@ export async function fetchCard(openid: string, deadline = Infinity): Promise<Ca
 
   const card = parseCardHtml(await readText(res));
   if (!card.qrBase64 && !card.code) {
-    throw new ApiError(502, 'QR_NOT_FOUND', '没有获取到付款码，请稍后再试');
+    throw new ApiError(502, 'QR_NOT_FOUND', '未能获取付款码，请稍后重试');
   }
   return { ...card, fetchedAt: new Date().toISOString(), jar };
 }
@@ -122,7 +122,7 @@ async function fetchJson(url: string, jar: Jar, json?: unknown, deadline = Infin
   let data: any = null;
   try { data = JSON.parse(text); } catch { /* 下面统一处理 */ }
   if (!res.ok || data?.success !== true) {
-    throw new ApiError(502, 'UPSTREAM_ERROR', '学校服务器没有返回有效结果，请稍后再试');
+    throw new ApiError(502, 'UPSTREAM_ERROR', '学校服务器未返回有效结果，请稍后重试');
   }
   return data.resultData;
 }
@@ -166,7 +166,7 @@ async function queryRows({ openid, jar, deadline }: SchoolSession, beginDate: st
   const rows = await fetchJson(
     `https://${HOST}/selftrade/queryCardSelfTradeList?openid=${encodeURIComponent(openid)}`, jar,
     { beginDate, endDate, tradeType: '-1', openid, idserialOther: '', chooseZH: '1' }, deadline) ?? [];
-  if (!Array.isArray(rows)) throw new ApiError(502, 'UPSTREAM_ERROR', '学校服务器没有返回有效结果，请稍后再试');
+  if (!Array.isArray(rows)) throw new ApiError(502, 'UPSTREAM_ERROR', '学校服务器未返回有效结果，请稍后重试');
   return rows;
 }
 
@@ -212,7 +212,7 @@ function parseTransaction(row: any): Transaction | null {
   };
 }
 
-const badLimits = () => new ApiError(502, 'LIMITS_UNAVAILABLE', '没有读取到付款码限额，请稍后再试');
+const badLimits = () => new ApiError(502, 'LIMITS_UNAVAILABLE', '未能获取付款码限额，请稍后重试');
 
 async function openLimitsPage({ openid, jar, deadline }: SchoolSession) {
   const res = await fetchWithJar(
@@ -233,7 +233,7 @@ export async function writeLimits(session: SchoolSession, next: Limits): Promise
   }, deadline);
   const limits = await readLimits(session);
   if (limits.perPayment !== next.perPayment || limits.perDay !== next.perDay) {
-    throw new ApiError(502, 'LIMITS_NOT_APPLIED', '学校没有接受新的限额，请重新读取当前限额');
+    throw new ApiError(502, 'LIMITS_NOT_APPLIED', '学校服务器未接受新的限额，请重新获取当前限额');
   }
   return limits;
 }

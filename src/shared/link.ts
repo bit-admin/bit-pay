@@ -13,7 +13,7 @@ export function parseLink(input: string): LinkResult {
   try {
     url = new URL(link);
   } catch {
-    return { code: 'INVALID_LINK', message: '这不是有效的链接' };
+    return { code: 'INVALID_LINK', message: '链接格式不正确' };
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') {
     return { code: 'INVALID_LINK', message: '链接必须以 https:// 开头' };

@@ -15,7 +15,7 @@
   const complete = /^[A-Za-z0-9_-]{22}$/.test(secret);
 
   let phase = $state<'intro' | 'open' | 'ended'>(complete ? 'intro' : 'ended');
-  let error = $state(complete ? '' : '链接不完整，请让对方重新发送完整的分享链接');
+  let error = $state(complete ? '' : '链接不完整，请联系对方重新发送完整的分享链接');
   let qr = $state('');
   let busy = $state(false);
   let now = $state(Date.now());
@@ -91,17 +91,17 @@
   <Brand title="对方分享的付款码" />
   {#if phase === 'intro'}
     <section class="card">
-      <p class="desc">请到收银台前再点击。付款码显示后约 1 分钟内有效，可显示的次数有限。</p>
+      <p class="desc">请到达收银台后再点击。付款码显示后约 1 分钟内有效，且显示次数有限。</p>
       <button class="btn" type="button" onclick={load}>显示付款码</button>
     </section>
   {:else if phase === 'open' && (qr || busy)}
     <QrPanel {qr} loading={busy} progress={left / period}>
-      <p class="meta">{busy ? '正在获取…' : nextAt ? `${left} 秒后换新码` : `请在 ${left} 秒内付款`}</p>
-      {#if qr && capCents !== null}<p class="meta">对方设置了限额：所有付款合计最多 {yuan(capCents)} 元</p>{/if}
+      <p class="meta">{busy ? '正在获取…' : nextAt ? `${left} 秒后更新付款码` : `请在 ${left} 秒内付款`}</p>
+      {#if qr && capCents !== null}<p class="meta">对方设置的累计消费上限为 {yuan(capCents)} 元</p>{/if}
       {#if qr}
         <p class="meta">
           {codesLeft > 0
-            ? `分享剩余 ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')} · 还可显示 ${codesLeft} 个码`
+            ? `分享剩余 ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')} · 还可显示 ${codesLeft} 个付款码`
             : '这是最后一个付款码'}
         </p>
       {/if}

@@ -56,10 +56,10 @@ const notFound = () => new ApiError(404, 'SHARE_NOT_FOUND', '分享不存在，�
 function endedError(rec: EndedRecord) {
   if (rec.endReason === 'revoked') return new ApiError(410, 'SHARE_REVOKED', '对方已停止分享');
   if (rec.endReason === 'expired' && !rec.sessionStartedAt) {
-    return new ApiError(410, 'SHARE_EXPIRED', '链接已过期：没有在有效时间内打开');
+    return new ApiError(410, 'SHARE_EXPIRED', '链接已过期：未在有效时间内打开');
   }
   if (rec.endReason === 'max_codes') {
-    return new ApiError(410, 'SHARE_ENDED', '付款码已经显示过，本次分享已结束');
+    return new ApiError(410, 'SHARE_ENDED', '付款码已全部显示，本次分享已结束');
   }
   if (rec.endReason === 'too_many_failures') {
     return new ApiError(410, 'SHARE_ENDED', '获取失败次数过多，本次分享已结束');
@@ -180,9 +180,9 @@ export class ShareSession {
     if (!rec) throw notFound();
     if (rec.state === 'ended') throw endedError(rec);
     if (rec.state === 'active' && !timingSafeEqual(tokenHash, rec.sessionHash!)) {
-      throw new ApiError(403, 'SHARE_IN_USE', '这个分享已在另一个浏览器中打开');
+      throw new ApiError(403, 'SHARE_IN_USE', '此分享已在其他浏览器中打开');
     }
-    if (rec.lease) throw new ApiError(409, 'SHARE_BUSY', '正在获取付款码，请稍后再试');
+    if (rec.lease) throw new ApiError(409, 'SHARE_BUSY', '正在获取付款码，请稍后重试');
     if (rec.attempts >= rec.maxCodes + EXTRA_ATTEMPTS) {
       throw endedError(this.end(rec, 'too_many_failures', now));
     }

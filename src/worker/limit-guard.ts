@@ -44,8 +44,8 @@ const same = (a: Limits, b: Limits) => a.perPayment === b.perPayment && a.perDay
 const lower = (a: Limits, b: Limits): Limits => ({
   perPayment: Math.min(a.perPayment, b.perPayment), perDay: Math.min(a.perDay, b.perDay),
 });
-const changedError = () => new ApiError(410, 'SHARE_LIMIT_CHANGED', '对方修改了付款码限额，请让对方重新创建分享');
-const midnightError = () => new ApiError(410, 'SHARE_LIMIT_MIDNIGHT', '每天限额在零点重置，请让对方在零点后重新创建分享');
+const changedError = () => new ApiError(410, 'SHARE_LIMIT_CHANGED', '付款码限额已被修改，请联系对方重新创建分享');
+const midnightError = () => new ApiError(410, 'SHARE_LIMIT_MIDNIGHT', '每天限额将在零点重置，请联系对方在零点后重新创建分享');
 
 export class LimitGuard {
   private storage: DurableObjectStorage;
@@ -107,7 +107,7 @@ export class LimitGuard {
     const old = this.load();
     const mine = old?.shareId === shareId ? old : null;
     if (old && !mine && old.state === 'applied' && now < old.activeUntil) {
-      throw new ApiError(409, 'SHARE_LIMIT_BUSY', '对方的另一个限额分享正在使用中，请稍后再试');
+      throw new ApiError(409, 'SHARE_LIMIT_BUSY', '对方的另一个限额分享正在使用中，请稍后重试');
     }
     if (mine && mine.day !== today(now)) throw midnightError();
     if (mine?.state === 'changed') throw changedError();

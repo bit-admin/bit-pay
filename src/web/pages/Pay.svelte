@@ -66,7 +66,7 @@
       clearAt = shownAt + QR_LIFETIME_MS;
       ticket = d.ticket;
       checks = 0;
-      error = d.qr ? '' : '学校页面中没有二维码图片';
+      error = d.qr ? '' : '学校页面未提供二维码图片';
       schedule(d.refreshAfter * 1000);
     } catch (err) {
       if (!alive) return;
@@ -150,7 +150,7 @@
 {/if}
 <Alert text={error} />
 {#if dropped && !result}
-  <p class="notice" role="status">余额减少了 {yuan(dropped)} 元，可能是刚才的付款。可以在账单中核对。</p>
+  <p class="notice" role="status">余额减少了 {yuan(dropped)} 元，可能来自最近一次付款，请在账单中核对。</p>
 {/if}
 
 {#if !result}
@@ -165,7 +165,7 @@
 <!-- 放在按钮下方：读取完成后才出现，不能把按钮推走 -->
 {#if limits?.previous}
   <button class="card link-card lowered" type="button" onclick={() => app.go('/limits')}>
-    <span>{limits.previous.active ? '限额分享进行中，限额已临时调低' : '分享时调低了限额，点击恢复'}</span>
+    <span>{limits.previous.active ? '限额分享正在进行，限额已临时调低' : '分享时调低的限额尚未恢复，点击处理'}</span>
     <Icon name="next" />
   </button>
 {/if}

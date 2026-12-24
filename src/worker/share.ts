@@ -128,7 +128,7 @@ async function openLease(env: Env, lease: Lease, id: string, key: CryptoKey): Pr
   try {
     return await unseal(env.SEAL_KEY, await decryptCredential(lease, lease.policy, id, key));
   } catch {
-    throw new ApiError(422, 'SHARE_INVALID', '分享内容无效或已过期，请让对方重新创建');
+    throw new ApiError(422, 'SHARE_INVALID', '分享内容无效或已过期，请联系对方重新创建');
   }
 }
 

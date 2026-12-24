@@ -108,18 +108,18 @@
   {/if}
 
   <div class="switch-row">
-    <label for="save">保存在此设备<small>{save ? '下次打开直接显示付款码，可随时在设置中清除' : '每次打开或刷新页面都需要重新粘贴链接'}</small></label>
+    <label for="save">保存在此设备<small>{save ? '下次打开时直接显示付款码，可在设置中清除' : '每次打开或刷新页面都需要重新粘贴链接'}</small></label>
     <span class="switch"><input id="save" type="checkbox" bind:checked={save}><span></span></span>
   </div>
 
   {#if save}
-    <p class="label" id="daysLabel">保存多久</p>
+    <p class="label" id="daysLabel">保存期限</p>
     <div class="choices five" role="radiogroup" aria-labelledby="daysLabel">
       {#each VALIDITY_DAYS as d (d)}
         <label><input type="radio" name="days" value={d} bind:group={days}><span>{d === 365 ? '1 年' : `${d} 天`}</span></label>
       {/each}
     </div>
-    <p class="hint">在公用电脑或他人的设备上，请关闭“保存在此设备”。</p>
+    <p class="hint">使用公用电脑或他人设备时，请关闭上方选项。</p>
   {/if}
 
   <Alert text={error} />
@@ -127,4 +127,4 @@
 </form>
 
 {#if !replacing}<ShortcutCard />{/if}
-<p class="note"><Icon name="shield" small /><span>链接相当于你的一卡通凭证，任何人拿到都能使用你的余额。本站只在验证和取码时使用它；浏览器里保存的是加密后的凭证，不是链接本身。请只在你信任的部署上使用。</span></p>
+<p class="note"><Icon name="shield" small /><span>一卡通链接相当于你的付款凭证，任何持有链接的人都可以使用你的余额。本站仅在处理你的请求时使用该凭证；浏览器中保存的是加密后的凭证，而非链接本身。请仅使用你信任的部署。</span></p>

@@ -92,16 +92,16 @@
       <div><span>当前每天限额</span><strong>{yuan(current.perDay)} <small>元</small></strong></div>
     </div>
     {#if current.spentToday !== null}
-      <p class="hint">今天付款码已付 {yuan(current.spentToday)} 元，还可付 {yuan(remaining ?? 0)} 元。</p>
+      <p class="hint">今日已消费 {yuan(current.spentToday)} 元，剩余限额 {yuan(remaining ?? 0)} 元。</p>
     {/if}
   </div>
 
   {#if previous?.active}
-    <div class="card"><p class="desc no-margin">限额分享正在进行，限额已临时调低。现在修改限额会让这个分享失效。</p></div>
+    <div class="card"><p class="desc no-margin">限额分享正在进行，限额已临时调低。此时修改限额将导致该分享失效。</p></div>
   {:else if previous}
     <div class="card">
-      <p class="desc">分享付款码时调低了限额，之后没有恢复。原来是每次 {yuan(previous.perPayment)} 元，每天 {yuan(previous.perDay)} 元。</p>
-      <button class="btn" type="button" disabled={busy} onclick={() => restore(previous)}>恢复原来的限额</button>
+      <p class="desc">分享付款码时临时调低的限额尚未恢复。原限额为每次 {yuan(previous.perPayment)} 元，每天 {yuan(previous.perDay)} 元。</p>
+      <button class="btn" type="button" disabled={busy} onclick={() => restore(previous)}>恢复原限额</button>
     </div>
   {/if}
 
@@ -112,14 +112,14 @@
     <div class="field"><input id="perDay" type="text" inputmode="decimal" autocomplete="off" bind:value={perDay} oninput={() => { saved = false; }}><label class="unit" for="perDay">元</label></div>
     <p class="hint">每次最高 1000 元，每天最高 10000 元。</p>
     <Alert text={error} />
-    {#if saved}<p class="hint success" role="status">已修改，并已向学校确认生效</p>{/if}
+    {#if saved}<p class="hint success" role="status">修改成功，新限额已生效</p>{/if}
     <button class="btn gap-top" type="submit" disabled={busy}>{busy ? '正在修改…' : '修改限额'}</button>
   </form>
 {:else if busy}
   <p class="meta center">正在获取…</p>
 {:else}
   <Alert text={error} />
-  <button class="btn btn-secondary" type="button" onclick={load}>重新读取当前限额</button>
+  <button class="btn btn-secondary" type="button" onclick={load}>重新获取当前限额</button>
 {/if}
 
-<p class="note"><Icon name="shield" small /><span>限额由学校执行，对钉钉里的付款码同样有效，不影响实体卡。分享付款码时可以设置对方最多能花多少，由本工具临时调低限额。但限额不能保护已经泄露的一卡通链接：拿到链接的人也可以改回来。</span></p>
+<p class="note"><Icon name="shield" small /><span>限额由学校系统执行，对钉钉中的付款码同样有效，不影响实体卡。分享付款码时，可以设置对方的累计消费上限，由本工具临时调低限额。请注意，限额无法保护已泄露的一卡通链接，因为持有链接的人同样可以修改限额。</span></p>

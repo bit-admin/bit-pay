@@ -5,7 +5,7 @@
 
 {#if isApple}
   <a class="card link-card" href={SHORTCUT_URL} target="_blank" rel="noopener noreferrer">
-    <span>获取 Apple 快捷指令<small>无需打开网页；iPhone 可在锁屏添加按钮，一键出码</small></span>
+    <span>获取 Apple 快捷指令<small>无需打开网页；iPhone 可在锁屏添加按钮，快速显示付款码</small></span>
     <Icon name="next" />
   </a>
 {/if}
