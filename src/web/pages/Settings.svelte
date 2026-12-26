@@ -22,7 +22,7 @@
   {#if !app.saved}<p class="hint">关闭或刷新页面后，需要重新粘贴链接。</p>{/if}
   <button class="btn btn-secondary gap-top" type="button" onclick={() => app.go('/link')}>更换链接或有效期</button>
   {#if confirming}
-    <p class="hint">清除后，需要重新从钉钉复制链接。此设备上的分享记录也会删除，但已创建的分享不会停止；如需停止，请先前往“分享”页面操作。</p>
+    <p class="hint">清除后，需要重新获取一卡通链接。此设备上的分享记录也会删除，但已创建的分享不会停止；如需停止，请先前往“分享”页面操作。</p>
     <div class="actions in-card">
       <button class="btn" type="button" onclick={() => { confirming = false; }}>取消</button>
       <button class="btn btn-danger" type="button" onclick={() => app.forget()}>确认清除</button>

@@ -24,7 +24,7 @@ async function openHome(openid: string, jar: Jar, deadline: number): Promise<{ o
   const html = await readText(res);
   // 只写着“页面出错了”的错误页也可能是学校的临时故障，这里不算失效：否则网页会删除保存的凭证
   if (html.includes('校园卡绑定') || (html.includes('页面错误') && html.includes('认证错误'))) {
-    throw new ApiError(401, 'OPENID_INVALID', '一卡通链接已失效，请重新从钉钉复制');
+    throw new ApiError(401, 'OPENID_INVALID', '一卡通链接已失效，请重新获取');
   }
   return { ok: res.ok, html };
 }
@@ -46,7 +46,7 @@ export async function fetchAccount(openid: string) {
   const { ok, html } = await openHome(openid, new Map(), Infinity);
   // 刚粘贴的链接没有凭证可丢，任何错误页都先当作链接有问题
   if (html.includes('页面错误')) {
-    throw new ApiError(401, 'OPENID_INVALID', '学校服务器不认可这个链接，请重新从钉钉复制；如果仍然失败，请稍后重试');
+    throw new ApiError(401, 'OPENID_INVALID', '学校服务器不认可这个链接，请重新获取；如果仍然失败，请稍后重试');
   }
   const account = parseHomeHtml(html);
   if (!ok || account.balance === null) {

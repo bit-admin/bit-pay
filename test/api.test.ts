@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { unseal } from '../src/worker/credential.ts';
+import { parseLink, SIGN_IN_URL } from '../src/shared/link.ts';
 import { parseHomeHtml } from '../src/worker/school.ts';
 import { AUTH_ERROR_PAGE, BIND_PAGE, CODE, ERROR_PAGE, FakeShares, LINK, OPENID, ORIGIN, QR, SEAL_KEY, clock, mockSchool, post, worker } from './helpers.ts';
 
@@ -36,6 +37,7 @@ test('凭证：链接不正确或已失效时给出明确错误', async () => {
   for (const [link, code] of [
     ['', 'MISSING_LINK'], ['abc', 'INVALID_LINK'], ['ftp://dkykt.info.bit.edu.cn/', 'INVALID_LINK'],
     ['https://evil.test/?openid=a', 'WRONG_HOST'], ['https://dkykt.info.bit.edu.cn/', 'MISSING_OPENID'],
+    ['https://sso.bit.edu.cn/cas/login?service=x', 'WRONG_HOST'], [SIGN_IN_URL, 'MISSING_OPENID'],
     ['https://dkykt.info.bit.edu.cn/?openid=a%26b', 'INVALID_OPENID'], [LINK + 'a'.repeat(2048), 'LINK_TOO_LONG'],
   ]) {
     const r = await create(env(), { link });
@@ -50,6 +52,12 @@ test('凭证：链接不正确或已失效时给出明确错误', async () => {
   }
   school.home = '<p>维护中</p>';
   assert.equal((await create(env())).data.error.code, 'UPSTREAM_ERROR');
+});
+
+test('链接：复制了登录前的地址时，提示先完成登录', () => {
+  for (const link of ['https://sso.bit.edu.cn/cas/login?service=x', SIGN_IN_URL, `${SIGN_IN_URL}?ticket=ST-1`]) {
+    assert.match((parseLink(link) as { message: string }).message, /登录前的地址/);
+  }
 });
 
 test('付款码：用凭证获取；openid 失效、凭证被改动或到期时拒绝', async () => {

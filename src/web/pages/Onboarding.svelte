@@ -1,7 +1,7 @@
 <!-- 引导页：第一次使用、没有保存凭证，或在设置里更换链接时显示 -->
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { parseLink } from '../../shared/link.ts';
+  import { parseLink, SIGN_IN_URL } from '../../shared/link.ts';
   import { DEFAULT_VALIDITY_DAYS, UNSAVED_VALIDITY_DAYS, VALIDITY_DAYS } from '../../shared/validity.ts';
   import Alert from '../components/Alert.svelte';
   import Brand from '../components/Brand.svelte';
@@ -13,6 +13,7 @@
   import { install, isIos } from '../lib/install.svelte.ts';
 
   const replacing = app.session !== null;
+  let source = $state<'dingtalk' | 'browser'>('dingtalk');
   let link = $state('');
   let linkError = $state('');
   let save = $state(true);
@@ -80,12 +81,26 @@
 {/if}
 
 <div class="card">
-  <p class="card-title">获取链接</p>
-  <ol class="steps">
-    <li><span class="num">1</span>打开钉钉，进入“一卡通”</li>
-    <li><span class="num">2</span><span>点击右上角 <span class="chip"><Icon name="more" small /></span></span></li>
-    <li><span class="num">3</span>选择“复制链接”，粘贴到下方</li>
-  </ol>
+  <p class="card-title" id="sourceLabel">获取链接</p>
+  <div class="choices two" role="radiogroup" aria-labelledby="sourceLabel">
+    <label><input type="radio" name="source" value="dingtalk" bind:group={source}><span>从钉钉复制</span></label>
+    <label><input type="radio" name="source" value="browser" bind:group={source}><span>在浏览器登录</span></label>
+  </div>
+  {#if source === 'dingtalk'}
+    <ol class="steps">
+      <li><span class="num">1</span>打开钉钉，进入“一卡通”</li>
+      <li><span class="num">2</span><span>点击右上角 <span class="chip"><Icon name="more" small /></span></span></li>
+      <li><span class="num">3</span>选择“复制链接”，粘贴到下方</li>
+    </ol>
+  {:else}
+    <ol class="steps">
+      <li><span class="num">1</span>打开学校登录页，登录统一身份认证</li>
+      <li><span class="num">2</span>等待跳转，直到显示一卡通首页</li>
+      <li><span class="num">3</span>复制地址栏中的完整链接，粘贴到下方</li>
+    </ol>
+    <a class="btn btn-secondary gap-top" href={SIGN_IN_URL} target="_blank" rel="noopener noreferrer">打开学校登录页</a>
+    <p class="hint">登录在学校网站上进行，本站无法获取你的密码。</p>
+  {/if}
 </div>
 
 <form class="card" novalidate onsubmit={submit}>
