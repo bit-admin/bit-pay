@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { unseal } from '../src/worker/credential.ts';
 import { parseHomeHtml } from '../src/worker/school.ts';
-import { BIND_PAGE, CODE, FakeShares, LINK, OPENID, ORIGIN, QR, SEAL_KEY, clock, mockSchool, post, worker } from './helpers.ts';
+import { AUTH_ERROR_PAGE, BIND_PAGE, CODE, ERROR_PAGE, FakeShares, LINK, OPENID, ORIGIN, QR, SEAL_KEY, clock, mockSchool, post, worker } from './helpers.ts';
 
 const env = (extra = {}) => ({ SHARES: new FakeShares(), SEAL_KEY, ...extra });
 const json = async (res: Response) => ({ status: res.status, data: await res.json() as any });
@@ -43,9 +43,11 @@ test('凭证：链接不正确或已失效时给出明确错误', async () => {
   }
   assert.equal(school.homeCalls, 0);
 
-  school.home = BIND_PAGE;
-  const expired = await create(env());
-  assert.deepEqual([expired.status, expired.data.error.code], [401, 'OPENID_INVALID']);
+  for (const page of [BIND_PAGE, AUTH_ERROR_PAGE, ERROR_PAGE]) {
+    school.home = page;
+    const expired = await create(env());
+    assert.deepEqual([expired.status, expired.data.error.code], [401, 'OPENID_INVALID']);
+  }
   school.home = '<p>维护中</p>';
   assert.equal((await create(env())).data.error.code, 'UPSTREAM_ERROR');
 });
@@ -64,8 +66,12 @@ test('付款码：用凭证获取；openid 失效、凭证被改动或到期时�
   const flipped = credential.slice(0, 30) + (credential[30] === 'A' ? 'B' : 'A') + credential.slice(31);
   for (const bad of [flipped, 'v1.x', OPENID, null]) assert.equal((await card(bad)).data.error.code, 'CREDENTIAL_INVALID');
 
-  school.home = BIND_PAGE;
-  assert.equal((await card(credential)).data.error.code, 'OPENID_INVALID');
+  for (const page of [BIND_PAGE, AUTH_ERROR_PAGE]) {
+    school.home = page;
+    assert.equal((await card(credential)).data.error.code, 'OPENID_INVALID');
+  }
+  school.home = ERROR_PAGE; // 可能是学校的临时故障，不能让网页删除凭证
+  assert.notEqual((await card(credential)).data.error?.code, 'OPENID_INVALID');
   clock.advance(7 * 86400);
   const calls = school.homeCalls;
   assert.equal((await card(credential)).data.error.code, 'CREDENTIAL_EXPIRED');

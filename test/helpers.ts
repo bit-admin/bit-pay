@@ -11,6 +11,8 @@ export const LINK = `https://dkykt.info.bit.edu.cn/home/openHomePage?openid=${OP
 export const SEAL_KEY = 'test-seal-key-0123456789-abcdefghij';
 export const HOME = '<p class="mr5">测试张三</p><p>1120000000</p><span name="showbalanceid">余额:￥141.41</span>';
 export const BIND_PAGE = '<title>校园卡绑定</title>';
+export const AUTH_ERROR_PAGE = '<title>页面错误</title><p>失败，页面错误</p><p>失败原因：</p><p>认证错误，请联系管理员！</p>';
+export const ERROR_PAGE = '<title>页面错误</title><p>失败，页面错误</p><p>失败原因：</p><p>咦，页面出错了！</p>';
 export const CODE = 'deadbeefdeadbeefdeadbeefdeadbeef';
 export const QR = 'iVBORw0KGgoFAKE';
 export const SECRET = Uint8Array.from({ length: 16 }, (_, i) => i);
